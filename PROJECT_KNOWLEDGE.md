@@ -81,6 +81,7 @@ ingestion; P5 PHI review and session memory; P6 web UI; P7 RAGAS and ablation; P
 | `PROJECT_KNOWLEDGE.md` | This file | Descriptive record for reviewers |
 | `.env.example` | The only configuration template; the key is blank | No secrets in git |
 | `.gitignore` | Ignore rules | Keeps secrets and generated files out |
+| `.gitattributes` | Marks PDF and Office files as binary; LF line endings | Stops git from corrupting sample documents on Windows |
 | `Makefile` | Task shortcuts | Same commands everywhere |
 | `pyproject.toml`, `uv.lock` | Dependencies and tool settings | Reproducible environment |
 | `app/config.py` | `Settings` read from `.env`; paths resolved from the repo root | Works from any working directory |
