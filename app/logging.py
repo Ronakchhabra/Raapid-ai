@@ -63,5 +63,7 @@ def setup_logging(log_content: bool = False, level: int = logging.INFO) -> None:
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(level)
-    for noisy in ("httpx", "httpcore", "google_genai", "presidio-analyzer"):
+    for noisy in ("httpx", "httpcore", "google_genai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    # Presidio warns about every recognizer for languages we do not load.
+    logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)

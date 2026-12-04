@@ -1,0 +1,42 @@
+{
+ "MP-CGM-014": {
+  "title": "Northwind Health Plan (fictional) - Continuous Glucose Monitors",
+  "source_document": "05_payer_policy_cgm_coverage_northwind.docx",
+  "criteria": [
+   {
+    "id": "diabetes_diagnosis",
+    "text": "The member has a diagnosis of diabetes mellitus.",
+    "any_of": [
+     "has_diabetes_diagnosis"
+    ]
+   },
+   {
+    "id": "insulin_or_hypoglycemia",
+    "text": "Insulin treatment OR documented problematic hypoglycemia.",
+    "any_of": [
+     "on_insulin",
+     "problematic_hypoglycemia"
+    ]
+   },
+   {
+    "id": "recent_visit",
+    "text": "In-person or approved telehealth visit within 6 months before the order.",
+    "max_value": {
+     "months_since_last_visit": 6
+    }
+   },
+   {
+    "id": "fda_indications",
+    "text": "Prescribed in line with FDA indications for use.",
+    "any_of": [
+     "prescribed_per_fda_indications"
+    ],
+    "advisory": true
+   }
+  ],
+  "not_required": [
+   "Fingerstick log (removed in the 2023 revision)",
+   "Order by an endocrinologist"
+  ]
+ }
+}

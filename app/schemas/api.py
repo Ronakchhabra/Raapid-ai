@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.guardrails.phi import PhiEntity
+from app.retrieval.retriever import RetrievalMode
+from app.schemas.ingestion import JobStatus
 
 
 class HealthResponse(BaseModel):
@@ -16,3 +20,46 @@ class HealthResponse(BaseModel):
     qdrant: str
     docs: int
     chunks: int
+
+
+class QueryRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    retrieval_mode: RetrievalMode = "hybrid_rerank"
+    prompt_version: Literal["v1", "v2"] | None = None
+    phi_policy: Literal["review", "auto_redact", "allow"] | None = None
+
+
+class ChatRequest(BaseModel):
+    session_id: str
+    message: str = Field(min_length=1, max_length=4000)
+    retrieval_mode: RetrievalMode = "hybrid_rerank"
+
+
+class ResumeRequest(BaseModel):
+    session_id: str
+    turn_id: str
+    decision: Literal["redact", "proceed", "cancel"]
+
+
+class SessionResponse(BaseModel):
+    session_id: str
+    ttl_minutes: int
+
+
+class PhiReview(BaseModel):
+    type: str
+    entities: list[PhiEntity]
+    redacted_preview: str
+
+
+class InterruptResponse(BaseModel):
+    status: Literal["interrupt"] = "interrupt"
+    turn_id: str
+    review: PhiReview
+
+
+class UploadResult(BaseModel):
+    doc_id: str | None
+    name: str
+    job_status: JobStatus
+    error: str | None = None

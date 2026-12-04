@@ -11,7 +11,9 @@ from typing import Any
 
 from google import genai
 from google.genai import errors as genai_errors
+from google.genai import types
 from langchain_google_genai import ChatGoogleGenerativeAI
+from pydantic import BaseModel
 from tenacity import AsyncRetrying, Retrying, retry_if_exception, stop_after_attempt, wait_exponential
 
 from app.config import Settings, get_settings
@@ -200,3 +202,19 @@ def list_available_models(settings: Settings | None = None) -> set[str]:
     """Model IDs visible to the key, without the `models/` prefix."""
     client = genai_client(settings)
     return call(lambda: {(m.name or "").removeprefix("models/") for m in client.models.list()})
+
+
+def vision_json[T: BaseModel](settings: Settings, model: str, prompt: str, png: bytes, schema: type[T]) -> T:
+    """Send one image with a prompt and parse the JSON reply into `schema`."""
+    client = genai_client(settings)
+    config = types.GenerateContentConfig(
+        temperature=settings.llm_temperature, response_mime_type="application/json", response_schema=schema
+    )
+    contents = [types.Part.from_bytes(data=png, mime_type="image/png"), prompt]
+
+    def run() -> T:
+        response = client.models.generate_content(model=model, contents=contents, config=config)
+        record_response_usage(model, response)
+        return schema.model_validate_json(response.text or "")
+
+    return call(run)

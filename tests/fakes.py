@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from typing import Any
 
@@ -13,13 +14,19 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 from pydantic import BaseModel, Field
 
+from app.ingestion.images import CaptionResult
+from app.ingestion.ocr import OcrResult
+
 
 def tool_call(name: str, args: dict, call_id: str = "call-1") -> AIMessage:
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id, "type": "tool_call"}])
 
 
 class FakeChatModel(BaseChatModel):
-    """Replays a script in order. Items: AIMessage, str (e.g. valid or broken JSON) or an Exception."""
+    """Replays a script in order.
+
+    Items: AIMessage, str (e.g. valid or broken JSON), an Exception, or a callable(messages) returning one.
+    """
 
     script: list[Any] = Field(default_factory=list)
     calls: list[dict] = Field(default_factory=list)
@@ -33,6 +40,8 @@ class FakeChatModel(BaseChatModel):
         if not self.script:
             raise AssertionError("FakeChatModel script exhausted")
         item = self.script.pop(0)
+        if callable(item) and not isinstance(item, BaseException):
+            item = item(messages)
         if isinstance(item, BaseException):
             raise item
         return AIMessage(content=item) if isinstance(item, str) else item
@@ -88,3 +97,55 @@ class FakeReranker:
     def rerank(self, query: str, documents: list[str]) -> list[float]:
         q = set(_tokens(query))
         return [len(q & set(_tokens(d))) / max(len(q), 1) for d in documents]
+
+
+def done() -> AIMessage:
+    return AIMessage(content="DONE")
+
+
+def documents_in(messages: list) -> list[tuple[str, str]]:
+    """(label, text) of every document block in a generation request."""
+    request = str(messages[1].content)
+    return re.findall(r'<document id="(C\d+)"[^>]*>\n(.*?)\n</document>', request, re.S)
+
+
+def grounded_draft(status: str = "answered", **overrides):
+    """A scripted reply that quotes the first retrieved document, so it passes verification."""
+
+    def reply(messages: list) -> str:
+        label, text = documents_in(messages)[0]
+        quote = text.split("\n")[0][:60]
+        draft = {
+            "status": status,
+            "answer_markdown": f"The document states this [{label}].",
+            "claims": [{"statement": "The document states this.", "citation_ids": [label], "support_quote": quote}],
+            "suggested_codes": [],
+            "missing_information": [],
+            "self_confidence": "high",
+            "refusal_reason": None,
+        }
+        return json.dumps({**draft, **overrides})
+
+    return reply
+
+
+def fake_sentence_embedder(sentences: list[str]) -> list[np.ndarray]:
+    embedder = FakeDenseEmbedder(64)
+    return [np.array(v) for v in embedder.embed_documents(sentences)]
+
+
+class FakeVision:
+    """Stands in for Gemini OCR and captioning; counts calls and can be told to fail."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.fail = False
+
+    def __call__(self, model: str, prompt: str, png: bytes, schema):
+        self.calls.append(schema.__name__)
+        if self.fail:
+            raise RuntimeError("vision unavailable")
+        if schema is OcrResult:
+            return OcrResult(markdown="SpO2 at discharge 91% on 2 L/min nasal cannula.", confidence="high")
+        context = prompt.split("Surrounding context from the document:")[-1].strip()
+        return CaptionResult(summary=f"Figure from the document. {context[:300]}", figure_type="chart")

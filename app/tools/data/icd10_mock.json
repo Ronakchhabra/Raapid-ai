@@ -1,0 +1,253 @@
+{
+ "_note": "INVENTED mock risk groups and coefficients for software testing. Not CMS-HCC values.",
+ "supersedes": {
+  "DM-COMPLICATED": [
+   "DM-SIMPLE"
+  ],
+  "CKD-4": [
+   "CKD-3"
+  ]
+ },
+ "codes": [
+  {
+   "code": "E11.22",
+   "description": "Type 2 diabetes mellitus with diabetic chronic kidney disease",
+   "risk_group": "DM-COMPLICATED",
+   "coefficient": 0.166
+  },
+  {
+   "code": "E11.65",
+   "description": "Type 2 diabetes mellitus with hyperglycemia",
+   "risk_group": "DM-COMPLICATED",
+   "coefficient": 0.166
+  },
+  {
+   "code": "E11.42",
+   "description": "Type 2 diabetes mellitus with diabetic polyneuropathy",
+   "risk_group": "DM-COMPLICATED",
+   "coefficient": 0.166
+  },
+  {
+   "code": "E11.9",
+   "description": "Type 2 diabetes mellitus without complications",
+   "risk_group": "DM-SIMPLE",
+   "coefficient": 0.105
+  },
+  {
+   "code": "N18.4",
+   "description": "Chronic kidney disease, stage 4 (severe)",
+   "risk_group": "CKD-4",
+   "coefficient": 0.514
+  },
+  {
+   "code": "N18.30",
+   "description": "Chronic kidney disease, stage 3 unspecified",
+   "risk_group": "CKD-3",
+   "coefficient": 0.127
+  },
+  {
+   "code": "I50.23",
+   "description": "Acute on chronic systolic (congestive) heart failure",
+   "risk_group": "HF",
+   "coefficient": 0.36
+  },
+  {
+   "code": "I50.9",
+   "description": "Heart failure, unspecified",
+   "risk_group": "HF",
+   "coefficient": 0.36
+  },
+  {
+   "code": "J44.1",
+   "description": "COPD with (acute) exacerbation",
+   "risk_group": "COPD",
+   "coefficient": 0.319
+  },
+  {
+   "code": "I48.0",
+   "description": "Paroxysmal atrial fibrillation",
+   "risk_group": "ARRHYTHMIA",
+   "coefficient": 0.299
+  },
+  {
+   "code": "F33.1",
+   "description": "Major depressive disorder, recurrent, moderate",
+   "risk_group": "MDD",
+   "coefficient": 0.299
+  },
+  {
+   "code": "E66.01",
+   "description": "Morbid (severe) obesity due to excess calories",
+   "risk_group": "MORBID-OBESITY",
+   "coefficient": 0.186
+  },
+  {
+   "code": "Z68.41",
+   "description": "BMI 40.0-44.9, adult",
+   "risk_group": "MORBID-OBESITY",
+   "coefficient": 0.0
+  },
+  {
+   "code": "I10",
+   "description": "Essential (primary) hypertension",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "Z79.4",
+   "description": "Long term (current) use of insulin",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "Z79.01",
+   "description": "Long term (current) use of anticoagulants",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "E78.5",
+   "description": "Hyperlipidemia, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "E16.2",
+   "description": "Hypoglycemia, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "E03.9",
+   "description": "Hypothyroidism, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "E66.9",
+   "description": "Obesity, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "F32.A",
+   "description": "Depression, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "F41.1",
+   "description": "Generalized anxiety disorder",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "G47.33",
+   "description": "Obstructive sleep apnea (adult)",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "K21.9",
+   "description": "Gastro-esophageal reflux disease without esophagitis",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "M54.50",
+   "description": "Low back pain, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "M17.11",
+   "description": "Unilateral primary osteoarthritis, right knee",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "J45.909",
+   "description": "Unspecified asthma, uncomplicated",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "J06.9",
+   "description": "Acute upper respiratory infection, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "N39.0",
+   "description": "Urinary tract infection, site not specified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "R05.9",
+   "description": "Cough, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "R06.02",
+   "description": "Shortness of breath",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "R07.9",
+   "description": "Chest pain, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "R51.9",
+   "description": "Headache, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "Z00.00",
+   "description": "General adult medical examination without abnormal findings",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "Z23",
+   "description": "Encounter for immunization",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "Z51.81",
+   "description": "Encounter for therapeutic drug level monitoring",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "Z87.891",
+   "description": "Personal history of nicotine dependence",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "E55.9",
+   "description": "Vitamin D deficiency, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "D64.9",
+   "description": "Anemia, unspecified",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  },
+  {
+   "code": "H25.9",
+   "description": "Unspecified age-related cataract",
+   "risk_group": "NONE",
+   "coefficient": 0.0
+  }
+ ]
+}

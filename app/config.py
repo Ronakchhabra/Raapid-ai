@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     max_tool_iterations: int = 4
     max_repair_attempts: int = 2
     tool_timeout_s: float = 8.0
+    search_timeout_s: float = 60.0  # includes embedding and CPU reranking
     mock_tool_timeout: bool = False
     mock_tool_failure_rate: float = 0.0
 
