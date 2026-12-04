@@ -234,3 +234,4 @@ scripts/assets/
 !web/lib/
 # machine-specific Makefile overrides
 local.mk
+*.tsbuildinfo
