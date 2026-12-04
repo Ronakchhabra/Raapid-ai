@@ -12,12 +12,19 @@ from app.schemas.answer import Claim, LLMDraft
 QUOTE_MATCH_THRESHOLD = 85
 MIN_QUOTE_CHARS = 3
 MARKER = re.compile(r"\[(C\d+(?:\s*,\s*C\d+)*)\]")
+# Anything in brackets that looks like it was meant as a citation.
+CITATION_LIKE = re.compile(r"\[\s*[Cc]\s*\d[^\]\r\n]*\]")
 
 
 def markers(text: str) -> list[str]:
     """Citation labels used in answer text, in order of first use. Accepts [C1] and [C1, C2]."""
     found = [label.strip() for group in MARKER.findall(text) for label in group.split(",")]
     return list(dict.fromkeys(found))
+
+
+def malformed_markers(text: str) -> list[str]:
+    """Bracketed citation attempts that `markers` would silently skip, such as [C7-C9] or [c2]."""
+    return [token for token in CITATION_LIKE.findall(text) if not MARKER.fullmatch(token)]
 
 
 def _normalise(text: str) -> str:
@@ -53,6 +60,9 @@ def validate_draft(draft: LLMDraft, retrieved: dict[str, RetrievedChunk], tool_d
     errors = [error for claim in draft.claims for error in claim_errors(claim, retrieved)]
     if unknown := [m for m in markers(draft.answer_markdown) if m not in retrieved]:
         errors.append(f"answer_markdown uses unknown citation label(s) {', '.join(unknown)}.")
+    if malformed := malformed_markers(draft.answer_markdown):
+        found = ", ".join(malformed)
+        errors.append(f"answer_markdown has malformed citation marker(s) {found}; write [C1] or [C1, C2].")
     if draft.status != "refused":
         if not draft.claims:
             errors.append("An answered or partial reply needs at least one claim with a citation.")

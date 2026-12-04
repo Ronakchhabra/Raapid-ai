@@ -235,3 +235,4 @@ scripts/assets/
 # machine-specific Makefile overrides
 local.mk
 *.tsbuildinfo
+dist/

@@ -1,13 +1,23 @@
 # Build progress
 
-Checklist from `project.md` Part B. A phase is ticked only when its checks and `make test` pass.
+Checklist from `project.md` Part B. "Built" means implemented and passing offline tests; "live" checks need
+`GEMINI_API_KEY`.
 
-- [x] **P0** Scaffold + sample data: project runs, health endpoint, sample docs and eval set generated
-- [ ] **P1** Text ingestion + index + hybrid retrieval (needs `GEMINI_API_KEY` for its checks)
-- [ ] **P2** Agent core: LangGraph, tools, schema JSON, repair, refusal, confidence, `/api/query`
-- [ ] **P3** Deterministic eval = **core checkpoint**, tag `v-core`
-- [ ] **P4** Multimodal: Gemini OCR, image captions + citations, XLSX, PPTX
-- [ ] **P5** PHI human-in-the-loop, session memory, chat API
-- [ ] **P6** Next.js UI (needs Node 20+; this machine has 18.13)
-- [ ] **P7** RAGAS, ablation, prompt v1 vs v2
-- [ ] **P8** Documentation, Task 2, video script, PDFs, zip
+- [x] **P0** Scaffold and sample data
+- [x] **P1** Ingestion, index, hybrid retrieval (built)
+- [x] **P2** Agent core and `/api/query` (built)
+- [ ] **P3** Core checkpoint: runner built; **live pass (8/10 core) and `v-core` tag pending**
+- [x] **P4** Multimodal ingestion (built; live OCR and captions unverified)
+- [x] **P5** PHI review, session memory, chat API (built)
+- [x] **P6** Web UI on shadcn/ui (built; browser run with a scripted model)
+- [ ] **P7** RAGAS, G-Eval, ablation runners built; **results pending**
+- [ ] **P8** Documents, PDFs and zip done; **demo transcript and video pending**
+
+## Remaining, in order
+
+1. Put `GEMINI_API_KEY` in `.env`.
+2. `make check-models`, `make test-live`.
+3. `make eval` (tune `RERANK_MIN_SCORE` if needed), then `git tag v-core`.
+4. `make ragas`, `make geval`, `make ablation`, prompt v1 vs v2; fill `docs/EVAL_REPORT.md` and `docs/PROMPTS.md`.
+5. `make demo`; update latency and cost figures; `make pdfs`.
+6. Record the video; `make package`.

@@ -88,6 +88,7 @@ class TurnOutcome:
     review: dict | None = None
     effective_message: str = ""
     retrieved: list[dict] = field(default_factory=list)  # every labelled chunk, for evaluation
+    tool_data: list[dict] = field(default_factory=list)  # non-search tool results, for evaluation
 
 
 class AgentRunner:
@@ -159,4 +160,5 @@ class AgentRunner:
             answer=GroundedAnswer(**state["result"], meta=meta),
             effective_message=state.get("effective_message", ""),
             retrieved=list(state.get("retrieved", {}).values()),
+            tool_data=state.get("tool_data", []),
         )

@@ -185,13 +185,13 @@ def genai_client(settings: Settings | None = None) -> genai.Client:
 
 
 def chat_model(
-    settings: Settings | None = None, *, light: bool = False, model: str | None = None
+    settings: Settings | None = None, *, light: bool = False, model: str | None = None, temperature: float | None = None
 ) -> ChatGoogleGenerativeAI:
     settings = settings or get_settings()
     name = model or (settings.gemini_light_model if light else settings.gemini_chat_model)
     return ChatGoogleGenerativeAI(
         model=name,
-        temperature=settings.llm_temperature,
+        temperature=settings.llm_temperature if temperature is None else temperature,
         google_api_key=_require_key(settings),
         max_retries=1,  # 1 = a single attempt; retries are owned by `acall` so they are counted once
         timeout=60,

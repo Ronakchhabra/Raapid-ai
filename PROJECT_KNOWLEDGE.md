@@ -1,130 +1,504 @@
 # Project knowledge: RAAPID Grounded Clinical RAG
 
-> **Current status: phase P0 of P8 is complete.** This file grows with each phase. It describes only what has
-> been built and checked; planned work is listed separately and labelled as planned. The full specification is
-> [project.md](project.md).
+> **Verification status, read first.** All phases are built. 114 offline tests, lint, the web build and a browser
+> run of the UI pass, using **scripted stand-ins for Gemini**. **Nothing has been run against the real Gemini API**:
+> model IDs, OCR, captions, embeddings, answer quality, evaluation scores, live latency and cost are unverified.
+> Section 12 says how to run them.
 
 All names, MRNs, clinics, payers, policies and risk coefficients in this repository are invented.
+
+## Contents
+
+1 Problem · 2 Quick start · 3 Architecture · 4 Ingestion · 5 Chunking · 6 Retrieval · 7 Agent · 8 Output schema ·
+9 Guardrails and PHI · 10 Session memory · 11 Errors · 12 Evaluation · 13 Cost and scale · 14 Limitations ·
+15 Productionising · 16 Assignment coverage · 17 Tech choices · 18 Glossary · 19 Talking points · 20 Build log ·
+21 File reference · 22 Differences from the specification
 
 ## 1. What this is and the problem it solves
 
 Risk-adjustment and payer teams answer questions from mixed document sets: discharge summaries, scanned
 handwritten notes, coding guidelines, coverage policies, lab spreadsheets and training decks. An answer is only
-useful if it can be traced to the source, and an unsupported answer is a compliance risk.
+useful if it can be traced to its source, and an unsupported answer is a compliance risk (RADV audits, false
+claims exposure).
 
-The target is a local micro-service that ingests those formats, retrieves only relevant passages, answers
-strictly from them with citations and schema-validated JSON, calls tools, refuses when evidence is missing, and
-routes sensitive or uncertain cases to a human.
+This is a local micro-service that ingests those formats, retrieves only relevant passages, answers strictly from
+them with citations in schema-validated JSON, calls tools, refuses when evidence is missing, and hands sensitive or
+uncertain cases to a person.
 
 ## 2. Quick start
 
-| Step | `make` target | Raw command |
-|---|---|---|
-| Create config | | `cp .env.example .env`, then paste `GEMINI_API_KEY` |
-| Install | `make setup` | `uv sync` ; `uv run python scripts/setup_web.py` ; `uv run python scripts/warmup_models.py` |
-| Verify model IDs | `make check-models` | `uv run python scripts/check_models.py` |
-| Offline tests | `make test` | `uv run pytest -q` |
-| Lint | `make lint` | `uv run ruff check app tests scripts evals` |
-| Run the API | `make api` | `uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir app --workers 1` |
-| Regenerate samples | | `uv run python scripts/generate_samples.py` |
+Needs Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 20.9 or newer, and a Gemini API key.
 
-## 3. Build log: what was done, step by step, and why
+```bash
+cp .env.example .env     # paste GEMINI_API_KEY into .env
+make setup               # Python and web dependencies, local models
+make check-models        # confirm the model IDs exist for your key
+make dev                 # API on :8000, UI on http://localhost:3000
+```
 
-### Phase P0: scaffold and sample data (complete)
+The sample documents are ingested automatically on the first start with a key. First question to try:
+*"Does the endocrinology patient meet the Northwind CGM coverage criteria? Cite the criteria."*
 
-| # | What was done | Why |
-|---|---|---|
-| 1 | Extended `.gitignore` | Keep the key, runtime data, virtualenv and generated assets out of git |
-| 2 | Extracted `CLAUDE.md`, `.env.example`, `scripts/generate_samples.py` and `evals/golden_set.json` from `project.md` with a script | The spec asks for verbatim copies; extracting them avoids retyping errors |
-| 3 | Wrote `pyproject.toml` and locked dependencies with `uv` | Reproducible installs; spaCy's English model is pinned as a wheel URL so there is no separate download step |
-| 4 | Created the package layout from spec section 5 | Each later phase has a fixed place for its code |
-| 5 | `app/config.py` | One typed source of configuration; a missing key never crashes startup |
-| 6 | `app/logging.py` | JSON logs with a trace ID; message and document content is dropped unless `LOG_CONTENT=true` |
-| 7 | `app/main.py`, `app/api/health.py`, `app/schemas/api.py` | A running service whose health endpoint says exactly what is missing |
-| 8 | `app/llm/gemini.py` | One place for retries, concurrency limits and token and cost accounting |
-| 9 | `tests/fakes.py`, `tests/conftest.py`, `tests/test_p0_smoke.py` | Tests must pass offline, without a key |
-| 10 | `scripts/check_models.py`, `scripts/warmup_models.py` | Gemini model names change; local models are downloaded once, up front |
-| 11 | Generated the 7 synthetic documents | A corpus with text, tables, charts, diagrams, handwriting, spreadsheets and slides, with no real PHI |
-| 12 | Wrote the 14-item golden evaluation set | Defines "correct" before the system exists |
-| 13 | `Makefile`, `scripts/dev.py`, `scripts/setup_web.py`, `scripts/purge.py` | One command per task, working on Windows as well |
-
-**Checks run for P0**
-
-| Check | Result |
+| `make` target | Raw command (Windows without `make`, or use `mingw32-make`) |
 |---|---|
-| `mingw32-make setup` | Passed. BM25, `bge-small-en-v1.5` and `bge-reranker-base` downloaded and ran |
-| `make test` (offline, no key) | 11 passed |
-| `ruff check` | Passed |
-| `GET /api/health` on a running server | 200, `gemini: missing_key`, `qdrant: not_initialised` (the vector store arrives in P1) |
-| `check-models` without a key | Stops with a clear instruction. **Not yet verified against a real key** |
+| `setup` | `uv sync` ; `uv run python scripts/setup_web.py` ; `uv run python scripts/warmup_models.py` |
+| `check-models` | `uv run python scripts/check_models.py` |
+| `api` | `uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir app --workers 1` |
+| `web` | `npm --prefix web run dev` |
+| `dev` | `uv run python scripts/dev.py` |
+| `ingest` | `uv run python -m app.cli ingest sample_docs` |
+| ask from a terminal | `uv run python -m app.cli ask "..."` (add `--retrieve-only` to see ranked chunks) |
+| `test` / `test-live` | `uv run pytest -q` / `uv run pytest -q -m live` |
+| `lint` | `uv run ruff check app tests scripts evals` ; `npm --prefix web run lint` |
+| `eval` / `ragas` / `geval` / `ablation` | `uv run python evals/run_deterministic.py` (`run_ragas.py`, `run_geval.py`, `run_ablation.py`) |
+| `demo` | `uv run python scripts/demo_run.py` |
+| `purge` | `uv run python scripts/purge.py` |
+| `pdfs` / `package` | `uv run python scripts/export_pdfs.py` / `uv run python scripts/package.py` |
 
-**Observations carried into later phases**
+Embedded Qdrant allows one process at a time: stop the API before running evaluations or `purge`.
 
-- The reranker returns raw logits (4.08 for a relevant passage, -10.19 for an irrelevant one). The configured
-  threshold `RERANK_MIN_SCORE=0.05` assumes a 0 to 1 scale, so P1 will apply a sigmoid.
-- `01_discharge_summary_okafor_chf_copd.pdf` renders as 4 pages (the BNP chart flows onto page 2). The scanned
-  handwritten addendum is the last page and has no native text apart from the footer, so it will be routed to OCR.
+## 3. Architecture and request lifecycle
 
-### Planned, not yet built
+```
+ Browser (Next.js, shadcn/ui) -- /api/* rewrite --> FastAPI (1 worker)
+                                                     |
+   upload --> validate --> extract --> OCR --> caption --> chunk --> embed --> Qdrant (embedded)
+                            (PyMuPDF, docx, xlsx, pptx)  (Gemini vision)      dense + BM25 vectors
+                                                     |
+   question --> LangGraph: phi_guard -> contextualize -> agent <-> tools -> grade
+                                                                    |-> rewrite (once) -> refuse
+                                              generate -> validate <-> repair -> finalize --> JSON
+```
 
-P1 text ingestion and hybrid retrieval; P2 agent; P3 deterministic evaluation (core checkpoint); P4 multimodal
-ingestion; P5 PHI review and session memory; P6 web UI; P7 RAGAS and ablation; P8 final documents.
+**Upload to answer.** `POST /api/documents` checks type and size, stores the file and returns 202; a background job
+runs the stages and records status on the document. `POST /api/chat` loads the session, runs the graph and returns
+either a `GroundedAnswer` or an `interrupt` (PHI review), which `POST /api/chat/resume` completes.
+`POST /api/query` is the stateless version; it cannot pause, so the `review` policy becomes automatic redaction.
 
-## 4. File-by-file reference
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Key, model and store status (never the key) |
+| `POST /api/documents`, `GET /api/documents[/{id}]`, `DELETE /api/documents/{id}` | Upload, status, delete |
+| `GET /api/media/{doc_id}/{file}` | Extracted images (strict name patterns) |
+| `POST /api/session`, `DELETE /api/session/{id}`, `POST /api/session/{id}/end` | Session lifecycle (`end` is for `sendBeacon`) |
+| `POST /api/chat`, `POST /api/chat/resume`, `POST /api/query` | Answers |
 
-| File | What it contains | Why it exists |
+## 4. Ingestion
+
+| Format | What is read |
+|---|---|
+| PDF | Text with headings (by font size), tables, figures; repeated headers and footers removed |
+| DOCX | Headings, paragraphs, tables, inline images |
+| XLSX | Each sheet; tables in groups of 25 rows; images; native charts described from the chart XML |
+| PPTX | Per slide: title, text, tables, pictures, speaker notes |
+| TXT, MD | Text |
+
+- **OCR routing:** a PDF page goes to Gemini vision if an image covers more than half of it, or it has fewer than
+  80 characters of native text. Pages are rendered at 200 DPI. The model returns markdown, an illegible-word count
+  and a confidence; more than two illegible words forces `low`.
+- **Image captions:** images with a side under 120 px are ignored; duplicates are removed by hash; each is saved
+  under the data folder and described with its surrounding text, so it is searchable, citable and shown in the answer.
+- **Caching and idempotency:** OCR and caption results are cached by image hash; a document's ID is its content
+  hash, so unchanged files are not processed again.
+- **Safety:** type is detected from bytes, not extension; 25 MB, 60 pages or slides, 20 files per request; Office
+  archives expanding beyond 300 MB are rejected; file names are sanitised.
+- **Failures:** a failed page or image becomes a warning and the document is `ready_with_warnings`.
+
+## 5. Chunking strategy
+
+1. **Structure first.** Adjacent text of one section is grouped; tables and images stand alone.
+2. **Semantic breakpoints** inside long sections: a local model (`bge-small-en-v1.5`) embeds sentences, and a split
+   is placed where the distance between neighbouring windows is in the top 10% (percentile 90).
+3. **Size:** target 300 tokens, minimum 80, maximum 450.
+4. **Overlap:** up to 60 tokens of whole sentences, never across a section boundary.
+5. **Tables** that are too large are split by rows with the header repeated.
+6. **Contextual header** `[document | section | page]` is added to the embedded and reranked text, not to the
+   displayed or quoted text.
+
+**Reasons.** About 300 tokens holds one clinical idea (an assessment item, a criterion list) while keeping retrieval
+precise; 450 is a hard ceiling so six chunks stay small; overlap protects a fact that depends on the previous
+sentence; not crossing sections avoids mixing, for example, history with plan. Token counts use `cl100k_base` as a
+close, local proxy for Gemini's tokenizer.
+
+**Documents larger than the context window.** The model never receives a whole document. Ingestion works chunk by
+chunk (embeddings in batches of 50) and a question sends at most 6 chunks within `CONTEXT_TOKEN_BUDGET=6000`;
+conversation history is a 6-turn window plus a 250-token summary. Files above the page or size limits are rejected
+with a message; raising the limits needs no design change to retrieval. Whole-document tasks ("summarise this
+chart") would need a map-reduce pass, which is not built.
+
+## 6. Retrieval
+
+- **Dense:** `gemini-embedding-001`, 768 dimensions, document and query task types. Top 30.
+- **Sparse:** FastEmbed `Qdrant/bm25`, local, with Qdrant's IDF modifier. Top 30. Catches exact codes, MRNs, drug names.
+- **Fusion:** Reciprocal Rank Fusion, `score(d) = sum over rankings of 1 / (60 + rank(d))`. It needs no score
+  calibration between the two searches.
+- **Rerank:** `BAAI/bge-reranker-base` cross-encoder on the top 20; its logits pass through a sigmoid to 0-1.
+- **Threshold and budget:** drop scores below `RERANK_MIN_SCORE=0.05`; keep at most 6 within 6,000 tokens.
+- **Modes** `dense`, `sparse`, `hybrid`, `hybrid_rerank` can be chosen per request, which powers the ablation.
+
+**Threshold calibration is not done.** An offline probe (real BM25 and reranker, stand-in dense vectors) gave top
+scores of 0.999 (CGM), 0.610 (BNP), 0.888 (insulin pump, should be refused or partial) and 0.179 (metformin, should
+be refused). No single threshold separates these, so near-miss refusal rests on the answer prompt; confirm it with
+`make eval` before changing the value.
+
+## 7. Agent graph
+
+| Node | Does | Next |
 |---|---|---|
-| `project.md` | The full specification (input to the build) | Single source of truth |
-| `CLAUDE.md` | Working conventions (spec Appendix C, plus one line naming the spec file) | Keeps later sessions consistent |
-| `PROGRESS.md` | Phase checklist | Shows what is done |
-| `README.md` | Short overview and quick start | Entry point |
-| `PROJECT_KNOWLEDGE.md` | This file | Descriptive record for reviewers |
-| `.env.example` | The only configuration template; the key is blank | No secrets in git |
-| `.gitignore` | Ignore rules | Keeps secrets and generated files out |
-| `.gitattributes` | Marks PDF and Office files as binary; LF line endings | Stops git from corrupting sample documents on Windows |
-| `Makefile` | Task shortcuts | Same commands everywhere |
-| `pyproject.toml`, `uv.lock` | Dependencies and tool settings | Reproducible environment |
-| `app/config.py` | `Settings` read from `.env`; paths resolved from the repo root | Works from any working directory |
-| `app/logging.py` | JSON formatter, `trace_id`, content redaction (exception messages count as content) | PHI-safe logs |
-| `app/main.py` | App factory, lifespan, `x-trace-id` middleware | Service entry point |
-| `app/api/health.py` | `GET /api/health` | Reports key, model and store status without exposing the key |
-| `app/schemas/api.py` | `HealthResponse` | Typed API contract |
-| `app/llm/gemini.py` | Model factories, semaphore, retry on 429/5xx, usage and cost tracking | Single path to the LLM |
-| `app/**/__init__.py` | Package markers for modules built in later phases | Layout from spec section 5 |
-| `scripts/generate_samples.py` | Builds `sample_docs/` (spec Appendix A) | Reproducible synthetic corpus |
-| `scripts/check_models.py` | Verifies configured model IDs | Catches renamed models early |
-| `scripts/warmup_models.py` | Downloads and smoke-tests local models | No surprise downloads at query time |
-| `scripts/setup_web.py` | Installs frontend packages once `web/` exists | `make setup` works before P6 |
-| `scripts/dev.py` | Starts API and web together | Cross-platform `make dev` |
-| `scripts/purge.py` | Deletes vectors, media, cache and registry; keeps model weights | Data removal in one command |
-| `sample_docs/01_discharge_summary_okafor_chf_copd.pdf` | CHF/COPD discharge: text, tables, BNP chart, scanned handwritten page | Mixed native and scanned PDF |
-| `sample_docs/02_handwritten_progress_note_mockwell.pdf` | Fully scanned handwritten note | OCR only |
-| `sample_docs/03_risk_adjustment_documentation_guideline.pdf` | Coding guideline (MEAT, specificity, review rules) | Long text chunking |
-| `sample_docs/04_clinic_note_alvarez_t2dm_ckd.docx` | Diabetes and CKD note with two figures | Tables and image citations |
-| `sample_docs/05_payer_policy_cgm_coverage_northwind.docx` | Mock CGM coverage policy | Coverage-criteria tool |
-| `sample_docs/06_lab_results_and_code_reference.xlsx` | Labs, mock ICD-10 reference, medications, chart | Spreadsheet ingestion and calculator tool |
-| `sample_docs/07_coding_training_meat_radv.pptx` | Training slides, diagram, chart, speaker notes | Slide ingestion |
-| `evals/golden_set.json` | 10 core and 4 extended evaluation items | Pass/fail definition |
-| `evals/results/` | Evaluation reports (empty until P3) | History of runs |
-| `tests/fakes.py` | Fake chat model, embedder and reranker | Offline testing |
-| `tests/conftest.py` | Isolated test settings | Tests never touch the real `.env` or data |
-| `tests/test_p0_smoke.py` | 11 tests: config, health, corpus, golden set, log redaction, retries, cost | P0 acceptance |
+| `phi_guard` | Presidio on the question; applies the policy; may `interrupt` | end if cancelled, else `contextualize` |
+| `contextualize` | Rewrites a follow-up as a standalone question (light model) | `agent` |
+| `agent` | Gemini with tools bound; first step forced to `search_documents` | `tools` or `grade` |
+| `tools` | LangGraph `ToolNode` | `collect` |
+| `collect` | Labels chunks C1, C2...; records every tool call; wraps results as data | `agent` (under 4 steps) or `grade` |
+| `grade` | Any evidence? | `generate`, or `rewrite`, or `refuse` |
+| `rewrite` | One reworded search | `agent` |
+| `generate` | `LLMDraft` with `json_schema` mode | `validate` |
+| `validate` | Code checks (section 9) | `repair` (max 2) or `finalize` |
+| `repair` | Resends with the previous reply and the errors | `validate` |
+| `finalize` | Server builds citations, images, codes, confidence, review flags | end |
+| `refuse` | Fixed refusal with `missing_information`; no generation | end |
 
-## 5. Differences from the specification, and why
+**Tools** (real functions bound to the model):
+
+| Tool | Behaviour |
+|---|---|
+| `search_documents(query, modality?, doc_name?)` | Hybrid retrieval; own 60 s timeout |
+| `icd10_lookup(query)` | Code, prefix or fuzzy term over a 40-code mock table |
+| `risk_score_calculator(codes)` | Combines mock coefficients; one per risk group |
+| `check_coverage_criteria(policy_id, facts)` | met / not_met / insufficient_information for the mock CGM policy |
+
+Every tool has a timeout and returns a structured error instead of raising. `MOCK_TOOL_TIMEOUT` and
+`MOCK_TOOL_FAILURE_RATE` demonstrate the failure paths.
+
+**Interrupt and resume.** `interrupt()` pauses the graph in an in-memory checkpoint keyed by session and turn.
+Resume applies the decision once; an unknown value cancels; a new message discards an unanswered review; checkpoints
+are deleted when a turn ends or a session expires.
+
+## 8. Output schema
+
+The model produces only `LLMDraft` (`status`, `answer_markdown`, `claims[{statement, citation_ids, support_quote}]`,
+`suggested_codes`, `missing_information`, `self_confidence`, `refusal_reason`). The server returns `GroundedAnswer`
+([app/schemas/answer.py](app/schemas/answer.py)).
+
+Both examples were produced by the real server code with a **scripted model**, so the answer wording is a
+placeholder; the structure, citations and refusal are what the server builds. Long fields are trimmed.
+
+**Answered**
+
+```json
+{
+  "status": "answered",
+  "answer": "The document states this [C1].",
+  "claims": [{"statement": "The document states this.", "citation_ids": ["C1"],
+              "support_quote": "76-year-old male with known chronic systolic (congestive) he"}],
+  "citations": [{"id": "C1", "doc_name": "01_discharge_summary_okafor_chf_copd.pdf", "page": 1,
+                 "section": "Summary > Reason for admission", "modality": "text",
+                 "snippet": "76-year-old male with known chronic systolic...", "image_url": null}],
+  "images": [],
+  "tool_calls": [{"tool": "search_documents", "args": {"query": "BNP admission discharge heart failure"},
+                  "status": "ok", "latency_ms": 7.2,
+                  "result_summary": "6 chunks from 01_discharge_summary_okafor_chf_copd.pdf"}],
+  "suggested_codes": [],
+  "confidence": {"score": 0.985, "level": "high",
+                 "reasons": ["top evidence score 1.00", "1/1 claims verified against their citations",
+                             "model self-assessment high"]},
+  "missing_information": [], "refusal_reason": null,
+  "needs_human_review": false, "review_reasons": [],
+  "phi": {"detected": false, "entity_types": [], "action": "none"},
+  "meta": {"prompt_version": "v2", "retrieval_mode": "hybrid_rerank", "repair_attempts": 0,
+           "latency_ms": {"total": 62.7}, "tokens_in": 0, "tokens_out": 0, "est_cost_usd": null}
+}
+```
+
+**Refused** (nothing retrievable)
+
+```json
+{
+  "status": "refused",
+  "answer": "I can't answer this from the ingested documents.",
+  "claims": [], "citations": [],
+  "tool_calls": [{"tool": "search_documents", "status": "ok", "result_summary": "no relevant chunks found"}],
+  "confidence": {"score": 0.0, "level": "low", "reasons": ["no supporting evidence was found"]},
+  "missing_information": ["No passage in the ingested documents supports: metformin dosing eGFR below 30"],
+  "refusal_reason": "No relevant passage was found in the ingested documents.",
+  "needs_human_review": true, "review_reasons": ["no supporting evidence was found"]
+}
+```
+
+## 9. Guardrails, human in the loop, PHI
+
+**Grounding, enforced in code** ([app/agent/validate.py](app/agent/validate.py)): the first step always searches the
+corpus; cited labels must exist; each claim's quote must match a cited chunk (exact, or fuzzy 85+); unreadable
+citation markers are errors; answered replies need claims and markers; refusals need a reason; suggested codes must
+come from `icd10_lookup`. After two failed repairs the reply is `needs_review` and contains only verified claims.
+The model's request escapes document text so it cannot close its own delimiter.
+
+**Confidence** = 0.35 evidence score + 0.35 share of verified claims + 0.15 model self-assessment + 0.15 tool health;
+high from 0.75, medium from 0.5. The weights are heuristic and uncalibrated.
+
+**Review is required** on low confidence, removed claims, failed validation, PHI sent by user decision, cited
+low-confidence OCR, any suggested code, or a failed tool.
+
+**Where a human stays in the loop, and why**
+
+1. Before a question containing PHI reaches the model (redact by default, send as is, or cancel).
+2. Before any suggested code touches a chart or payer submission: a certified coder must accept it (RADV and false
+   claims exposure).
+3. Before relying on a low-confidence, low-OCR or `needs_review` answer.
+4. In production, a reviewer queue replaces the inline dialog, and nothing is written to a chart automatically.
+
+**PHI handling here:** Presidio and spaCy run locally; extra recognisers for MRNs, dates of birth next to a birth cue,
+and names next to a clinical cue. Logs are JSON with a trace ID and drop message and document content unless
+`LOG_CONTENT=true`; PHI values are never logged and only entity types are stored with chunks. Sessions are in memory.
+`make purge` deletes uploaded files, vectors, media and caches.
+
+**Two honest gaps**
+
+- **The PHI paradox:** OCR and captioning send page images to Gemini before any local detection can run.
+- The guard redacts the **user's question only**; retrieved document text is sent to the model as it is.
+
+**For real data:** a BAA-covered endpoint (Vertex AI under a Google Cloud BAA) or local OCR and de-identification,
+a data-processing agreement, residency review, encryption at rest, role-based access, audit logs, minimum-necessary
+access and retention rules. The consumer Gemini API is not for real PHI.
+
+## 10. Session memory
+
+An in-process store keeps the last 6 turns verbatim; older turns are folded into a rolling summary of at most 250
+tokens by the light model (a plain digest if that call fails). Stored turns hold the redacted question when redaction
+was chosen, the answer text and cited document names. The browser keeps the ID in `sessionStorage`; "End session" and
+leaving the page delete it; idle sessions expire after 60 minutes. Nothing is written to disk, and the summary is
+marked in the prompt as not being evidence.
+
+## 11. Error handling
+
+| Failure | Handling | Test |
+|---|---|---|
+| Empty or weak retrieval | One rewrite, then `refused` with missing information | `tests/test_agent.py` |
+| Malformed or invalid JSON | Repair up to 2 times, then `needs_review` | `tests/test_agent.py` |
+| Hallucinated or malformed citation | Repair; unsupported claims dropped | `tests/test_agent.py`, `tests/test_validate.py` |
+| Tool timeout or error | Structured error to the model, recorded, review flag | `tests/test_tools.py`, `tests/test_agent.py` |
+| Gemini 429 or 5xx | 3 attempts with backoff, then 503 with `Retry-After` | `tests/test_p0_smoke.py`, `tests/test_api.py` |
+| OCR or caption failure | Warning on the document, ingestion continues | `tests/test_ingestion.py` |
+| Unsupported or oversized file | 415 or 413 with a message | `tests/test_api.py`, `tests/test_ingestion.py` |
+| Missing API key | Health says `missing_key`; 503 with instructions; UI banner | `tests/test_api.py`, browser run |
+| Qdrant folder locked | Clear start-up error naming the cause | not automated |
+| Unexpected server error | Opaque 500 with a trace ID | `app/main.py` |
+| Restart during ingestion | Job marked failed with advice to re-upload | `app/ingestion/pipeline.py` |
+| Prompt injection | Prompts treat documents as data; golden item E14 | needs a live run |
+
+## 12. Evaluation
+
+Details, method and the results table: [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md).
+
+- **Golden set:** 10 core and 4 extended synthetic questions.
+- **`make eval`:** deterministic gate (at least 8 of 10 core), hit@6, MRR, latency, tokens.
+- **`make ragas`:** six RAGAS metrics with Gemini as judge, plus refusal accuracy.
+- **`make geval`:** custom **G-Eval audit-readiness** metric: five fixed evaluation steps (support, exactness,
+  traceability, completeness, calibration), 0-10 score, mean of 3 samples, pass at 0.7, capped at 4 when the judge
+  lists an unsupported statement. It reads every sentence, which the code verifier does not.
+- **`make ablation`:** dense vs sparse vs hybrid vs hybrid+rerank.
+- **v1 vs v2:** [docs/PROMPTS.md](docs/PROMPTS.md).
+
+| Measured | Result |
+|---|---|
+| Offline tests | 114 passed |
+| Browser run of the UI (scripted model): cited answer, citation drawer, PHI dialog, redaction, new session | passed, no browser errors |
+| Golden set, RAGAS, G-Eval, ablation, v1 vs v2 | **not yet run: needs the key** |
+
+## 13. Cost, latency and scale
+
+- **Measured:** every response carries tokens, per-node latency, repair count and, when `PRICE_*` are set in `.env`,
+  estimated cost. Live values are not yet measured. The local reranker takes 6-12 s per query on this CPU, and the
+  models are warmed at start-up.
+- **Calls per question:** typically two agent steps and one generation on the chat model, plus an embedding per search;
+  follow-ups add a light-model rewrite; repairs add calls.
+- **Projection:** for 50,000 summaries a month at 2,000 input and 400 output tokens with one call each, list price on
+  2026-12-05 is about $150 on `gemini-3.8-flash` ($300 from 2027), $75 with the Batch API. See
+  [docs/TASK2_ANSWERS.md](docs/TASK2_ANSWERS.md).
+- **Thousands of documents a day:** the current design processes one document at a time in one process. It needs an
+  ingestion queue with several workers, a Qdrant server with tenant filters, GPU or hosted reranking, Batch API for
+  backlog, rate-limit budgets per tenant, and the existing hash caches.
+
+## 14. Known limitations and next steps
+
+| Limitation | Next step |
+|---|---|
+| Never run against the real API | Run `check-models`, `test-live`, `eval`, `ragas`, `geval`, `demo`; calibrate the threshold |
+| Uncited sentences in the answer text are not verified | Return the answer as cited sentences; entailment check |
+| A matching quote does not prove it supports the claim | Entailment judge before display |
+| PHI in retrieved text reaches the model; OCR sends images first | De-identify context; local OCR or BAA endpoint |
+| The small NER model misses some names | A clinical de-identification model |
+| CPU reranking is slow | GPU, smaller reranker, or fewer candidates (measure with the ablation) |
+| Confidence is heuristic | Calibrate against reviewer decisions |
+| One worker, in-memory sessions and checkpoints, no authentication | Qdrant server, shared session store, SSO |
+| Mock reference tables | Licensed code sets and real policy rules |
+
+## 15. Productionising inside RAAPID
+
+Vertex AI under a BAA in a private network; containers for API and workers; queue-based ingestion; Qdrant server;
+SSO, role-based and tenant isolation; secrets manager; encrypted storage with retention; PHI-safe logs, tracing and
+audit trail; dashboards for refusal rate, review rate, repair rate, latency and cost; versioned prompts, models and
+indexes with the evaluation gate in CI; blue/green deployment with rollback; a coder review queue whose decisions
+become the labelled set; a shadow pilot before any suggestion affects a submission.
+
+## 16. Assignment coverage
+
+Checked against the RAAPID take-home assignment PDF. **Built** = implemented and tested offline. **Pending** = needs
+the API key or a person.
+
+### Task 1
+
+| Assignment asks | Where | Status |
+|---|---|---|
+| Ingest 5-10 mock documents | 7 files in `sample_docs/`, [pipeline.py](app/ingestion/pipeline.py) | Built |
+| Retrieve only relevant chunks | [retriever.py](app/retrieval/retriever.py) | Built |
+| Answer strictly from context, inline citations | [answer.py](app/agent/nodes/answer.py), [validate.py](app/agent/validate.py) | Built (limit in section 14) |
+| At least one real tool call in the loop | [app/tools/](app/tools/), [gather.py](app/agent/nodes/gather.py) | Built (4 tools) |
+| Schema-enforced, validated JSON | [answer.py](app/schemas/answer.py) | Built |
+| Demonstrably restricted to the corpus | Forced search, verifier, refusal without generation | Built; E14 needs live run |
+| Chunking with reasoning; documents over context limits | Section 5, [chunking.py](app/ingestion/chunking.py) | Built |
+| Validation with retry or repair | `validate` / `repair` nodes | Built |
+| Prompt v1 to v2 with explanation | [docs/PROMPTS.md](docs/PROMPTS.md) | Built; measured delta pending |
+| At least two failure modes handled | Section 11 | Built |
+| 5-10 query eval set, scored, runnable | [golden_set.json](evals/golden_set.json), [run_deterministic.py](evals/run_deterministic.py) | Built; **result pending** |
+| Refuses or flags unsupported answers | `refused`, `partial`, `needs_review` | Built |
+| Confidence / missing-information signal | `confidence`, `missing_information`, `needs_human_review` | Built |
+| Where a human stays in the loop, and why | Section 9 | Written |
+| PHI/PII handling for real data | Section 9 | Written; local guard built |
+| Synthetic data only | `sample_docs/`, [generate_samples.py](scripts/generate_samples.py) | Done |
+| Prompt versions and reasoning logic | [docs/PROMPTS.md](docs/PROMPTS.md), section 7 | Done |
+| Live end-to-end run including refusal | [demo_run.py](scripts/demo_run.py) | **Pending (key)** |
+| Token cost, latency, scale note | Section 13, architecture note | Written; live figures pending |
+| 5-10 minute video or live demo | [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) | **Pending (to be recorded)** |
+| Code repository | this repository, `make package` | Done |
+| 1-2 page note | [docs/ARCHITECTURE_NOTE.md](docs/ARCHITECTURE_NOTE.md) and PDF | Done (2 pages) |
+
+### Task 2
+
+| Question | Where | Status |
+|---|---|---|
+| Debug it; RAG vs long context vs fine-tuning; cost and latency; failure-mode audit; evaluation approach; deployment call | [docs/TASK2_ANSWERS.md](docs/TASK2_ANSWERS.md) and PDF | Written (2 pages); latency is an assumption until measured |
+
+### Submission
+
+Code and architecture note: ready. Task 2 answers: ready. Video link: pending. Eval results: pending.
+
+## 17. Tech choices, with what was rejected
+
+| Concern | Chosen | Rejected, and why |
+|---|---|---|
+| Runtime | Python 3.12, uv | pip or Poetry: slower or heavier |
+| API | FastAPI, one worker | Flask, Django |
+| Agent | LangGraph | AgentExecutor (weaker human-in-the-loop), CrewAI/AutoGen (overkill), LlamaIndex |
+| Model | Gemini Flash and Flash-Lite | A second provider (another key); local models (weak OCR) |
+| OCR | Gemini vision | Tesseract (handwriting); torch-based OCR (heavy); cloud OCR services |
+| Parsing | PyMuPDF, python-docx, openpyxl, python-pptx | Docling, Unstructured (heavy installs) |
+| Embeddings | Gemini dense plus local BM25 | Local dense only (weaker); SPLADE (large) |
+| Vector store | Embedded Qdrant | pgvector (account), Chroma (no native sparse), FAISS (no filtering) |
+| Fusion | RRF in Python | Server-side fusion (less transparent in local mode) |
+| Reranker | Local cross-encoder | Hosted rerank APIs (extra key); larger model (slow) |
+| PHI | Presidio, local | Asking the LLM (sends PHI out); regex only |
+| Memory | In-process with TTL | Database or Redis (persistence not wanted here) |
+| Evaluation | Deterministic gate, RAGAS, own G-Eval | DeepEval library: not needed for one metric, and disk was tight |
+| UI | Next.js, Tailwind, shadcn/ui | Streamlit. The spec had rejected full shadcn/ui; it was adopted at the project owner's request |
+
+## 18. Glossary
+
+- **MEAT:** Monitor, Evaluate, Assess, Treat: evidence that a condition was addressed at an encounter.
+- **HCC:** Hierarchical Condition Category, the grouping used for risk adjustment. **V24 / V28:** CMS model versions.
+- **RADV:** Risk Adjustment Data Validation, the CMS audit of submitted diagnoses.
+- **BM25:** keyword ranking by term frequency and rarity. **RRF:** merging rankings by reciprocal rank.
+- **Cross-encoder:** a model that scores a query and passage together.
+- **hit@6 / MRR:** whether a right document is in the top 6 / how high the first one ranks.
+- **RAGAS:** context recall (needed facts retrieved), context precision (retrieved text useful), answer relevancy,
+  faithfulness (claims supported by context), answer and factual correctness (against the reference).
+- **G-Eval:** an LLM judge that follows written evaluation steps before scoring.
+- **BAA:** Business Associate Agreement, required before a vendor processes PHI.
+
+## 19. Interview talking points
+
+1. The model proposes; code decides: citations, quotes and code provenance are checked before anything is shown.
+2. The first step always searches, so the model cannot skip retrieval.
+3. The model never writes metadata; the server assembles citations, confidence and review flags.
+4. Refusal is a first-class result with a list of what is missing.
+5. Hybrid search because clinical text mixes meaning with exact tokens such as codes and MRNs.
+6. Every suggested code needs a coder: suggestion, not coding.
+7. PHI review is local and happens before the model call; its two gaps are stated openly.
+8. Testing found real bugs: an unreadable citation marker slipped past the verifier, and the UI crashed on current browsers.
+9. The custom G-Eval metric targets exactly what the code verifier cannot see.
+10. Before real data: BAA endpoint, access control, audit trail, live evaluation gate, shadow pilot.
+
+## 20. Build log: what was done, in order, and why
+
+| Phase | What was done | Why |
+|---|---|---|
+| P0 Scaffold | Config, JSON logging, health endpoint, Gemini gateway, 7 synthetic documents, 14-item golden set | Fix the contract and the definition of "correct" before building |
+| P1 Ingestion and retrieval | Loaders, chunking, Qdrant store, RRF, reranker | Evidence quality limits everything downstream |
+| P2 Agent | Graph, four tools, structured output, verifier, repair, refusal, confidence, `/api/query` | The core assignment |
+| P3 Deterministic evaluation | Golden-set runner and checks | A pass/fail gate; **its live pass is still pending** |
+| P4 Multimodal | OCR, captions, XLSX, PPTX | Matches the real document mix |
+| P5 PHI and sessions | Presidio guard with interrupt/resume, memory, chat API | Human in the loop and follow-ups |
+| P6 UI | Next.js app on shadcn/ui: uploads, status, cited chat, drawer, images, PHI dialog | A reviewer can check evidence |
+| P7 Evaluation | RAGAS, ablation, custom G-Eval, live tests | Measure more than pass/fail |
+| P8 Delivery | Documents, PDFs, demo and packaging scripts | Submission |
+
+P1 to P5 were committed together, so the history has fewer commits than phases, and no `v-core` tag was made
+because the core evaluation has not passed live.
+
+**Problems found and fixed**
+
+| Problem | Fix |
+|---|---|
+| Every request returned 500 with `opentelemetry-api` 1.46 | Constrained below 1.46 |
+| Git treated sample PDFs as text | `.gitattributes` marks binaries |
+| `.gitignore` would have hidden `app/tools/data` and `web/lib` | Rules narrowed |
+| Reranker returns raw logits | Sigmoid before the threshold |
+| 8 s tool timeout too short for CPU reranking | `SEARCH_TIMEOUT_S=60` and start-up warm-up |
+| Code `N18.4` detected as a person name | Names containing digits discarded |
+| Names missed by the small NER model | Cue-based recognisers |
+| Document section paths could break prompt delimiters | Escaped |
+| Control characters in a PHI regex after a shell edit | Restored and source scanned |
+| `[C7-C9]` style markers escaped validation | Unreadable markers are now errors, with tests |
+| UI crashed on the first question in current Edge/Chrome (`scrollIntoView` returns a promise) | Effect body braced; verified in the browser |
+
+## 21. File reference
+
+| Path | Contents |
+|---|---|
+| `app/main.py`, `services.py`, `config.py`, `logging.py`, `cli.py` | App factory, object wiring, settings, PHI-safe logs, CLI |
+| `app/llm/gemini.py` | Only path to Gemini: retries, concurrency, tokens, cost |
+| `app/api/` | `health`, `documents`, `query`, `chat`, shared dependencies |
+| `app/schemas/` | Answer, API and ingestion contracts |
+| `app/ingestion/loaders/` | One loader per format, type sniffing and upload limits |
+| `app/ingestion/` (`elements`, `ocr`, `images`, `vision`, `chunking`, `pipeline`) | Element model, OCR, captions, cache, chunking, job pipeline |
+| `app/indexing/` | Embedders and the Qdrant store |
+| `app/retrieval/` | RRF, reranker, hybrid retriever |
+| `app/agent/` (`graph`, `state`, `deps`, `validate`, `confidence`, `nodes/`) | The graph, verifier, scoring, nodes |
+| `app/tools/` | Tool wrapper, four tools, mock data |
+| `app/guardrails/phi.py` | PHI detection and redaction |
+| `app/memory/session_store.py` | Sessions, window, summary, expiry |
+| `app/prompts/` | Versioned prompts, including the G-Eval judge |
+| `evals/` | Golden set, shared checks, deterministic, RAGAS, G-Eval and ablation runners |
+| `tests/` | Offline tests with fakes; `test_live.py` for the real API |
+| `scripts/` | Samples, model check and warm-up, web setup, dev launcher, purge, demo, PDF export, packaging |
+| `web/app`, `web/components`, `web/lib` | Page and theme; message card, dialogs, document panel; API client and session. `components/ui` is generated by shadcn |
+| `docs/` | Architecture note, Task 2, prompts, evaluation report, demo transcript, video script, PDFs |
+| `sample_docs/` | 7 synthetic documents: CHF/COPD discharge (with scanned page), handwritten note, coding guideline, diabetes/CKD note, CGM policy, lab workbook, training deck |
+| `project.md`, `CLAUDE.md`, `PROGRESS.md`, `README.md` | Specification, working rules, checklist, entry point |
+
+## 22. Differences from the specification
 
 | Difference | Reason |
 |---|---|
-| Spec file is `project.md`, not `BUILD_GUIDE.md` | That is the name in this repository |
-| `opentelemetry-api` constrained below 1.46 | 1.46.0 broke every request under FastAPI 0.165.1 (`get_logger()` signature change) |
-| Added optional `MODEL_CACHE_DIR` setting | The reranker is large; model weights can live on another drive |
-| `.gitignore` uses `/data/` and un-ignores `web/lib/` | A bare `data/` would hide `app/tools/data/`, and the stock template ignores `lib/` |
-| Health can report `gemini: unreachable` | Distinguishes a network or key failure from a wrong model name |
-| `Makefile` includes an optional untracked `local.mk` | Machine-specific overrides stay out of the repo |
-| Added `scripts/setup_web.py` and `scripts/purge.py` | Cross-platform replacements for shell one-liners |
+| Spec file is `project.md` | Its name in this repository |
+| Extra settings `MODEL_CACHE_DIR`, `SEARCH_TIMEOUT_S` | Large model files; slow CPU reranking |
+| `opentelemetry-api<1.46` | Incompatibility with the FastAPI version used |
+| Health may report `unreachable`; extra `/api/session/{id}/end` | Clearer diagnosis; `sendBeacon` only sends POST |
+| `/api/query` turns `review` into automatic redaction | A stateless call cannot pause |
+| DOB needs a birth cue; labelled MRN needs a digit; cued-name recognisers | Fewer false positives and misses |
+| Graph nodes grouped in three files; added `services.py`, `agent/deps.py`, `ingestion/vision.py`, `tools/base.py`, `schemas/ingestion.py` | Less boilerplate, clearer wiring |
+| shadcn/ui used | Requested by the project owner |
+| Added `run_geval.py`, `test_validate.py`, `test_geval.py`, `test_package.py` | Requested metric; regressions covered |
 
-### Setup on the build machine
-
-Windows 11. The system drive was nearly full, so `.venv` is a junction to `D:/raapid-cache/venv`, the uv cache is
-set in `local.mk`, and the local `.env` points `DATA_DIR`, `QDRANT_PATH` and `MODEL_CACHE_DIR` to
-`D:/raapid-cache/` (this also keeps the embedded database out of a synced OneDrive folder). A fresh clone needs
-none of this: the defaults in `.env.example` keep everything inside the project.
+**Build machine note.** Windows 11 with a nearly full system drive: the virtualenv, caches, data and a portable
+Node 22 live on `D:`. A fresh clone needs none of this.
