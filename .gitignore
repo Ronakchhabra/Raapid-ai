@@ -221,3 +221,16 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ── RAAPID project ───────────────────────────────────
+/data/
+.venv
+node_modules/
+web/.next/
+scripts/_img/
+scripts/assets/
+*.zip
+# the stock Python template ignores every "lib/"; the Next.js helpers live there
+!web/lib/
+# machine-specific Makefile overrides
+local.mk

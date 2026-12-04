@@ -1,0 +1,73 @@
+[project]
+name = "raapid-clinical-rag"
+version = "0.1.0"
+description = "Grounded, multimodal clinical RAG micro-service (synthetic data only)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic>=2",
+    "pydantic-settings",
+    "python-multipart",
+    "httpx",
+    "tenacity",
+    "typer",
+    "rich",
+    "google-genai",
+    "langchain-core",
+    "langchain-google-genai",
+    "langgraph",
+    "qdrant-client",
+    "fastembed",
+    "pymupdf",
+    "python-docx",
+    "openpyxl",
+    "python-pptx",
+    "pillow",
+    "tiktoken",
+    "rapidfuzz",
+    "numpy",
+    "presidio-analyzer",
+    "presidio-anonymizer",
+    "spacy>=3.8,<3.9",
+    "en-core-web-sm",
+    # 1.46 changed get_logger() to keyword-only arguments and FastAPI 0.165 still passes them positionally
+    "opentelemetry-api>=1.44,<1.46",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "ragas",
+    "datasets",
+    "reportlab",
+    "matplotlib",
+    "fonttools",
+    "markdown",
+    "xhtml2pdf",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-m 'not live'"
+markers = ["live: calls the real Gemini API (needs GEMINI_API_KEY)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["scripts/generate_samples.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]

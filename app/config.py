@@ -1,0 +1,154 @@
+"""Application settings, read from the single root `.env` file."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Resolved from this file, so settings load the same from any working directory.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Required (but optional at load time: a missing key must never crash startup)
+    gemini_api_key: SecretStr = SecretStr("")
+
+    # Models
+    gemini_chat_model: str = "gemini-3.8-flash"
+    gemini_light_model: str = "gemini-3.5-flash-lite"
+    gemini_ocr_model: str = "gemini-3.8-flash"
+    gemini_vision_model: str = "gemini-3.5-flash-lite"
+    gemini_embed_model: str = "gemini-embedding-001"
+    embed_dim: int = 768
+    gemini_max_concurrency: int = 4
+    llm_temperature: float = 0.0
+
+    # Local models
+    sparse_model: str = "Qdrant/bm25"
+    rerank_model: str = "BAAI/bge-reranker-base"
+    semantic_chunk_model: str = "BAAI/bge-small-en-v1.5"
+    model_cache_dir: str = ""  # blank = <data_dir>/models
+
+    # Vector store
+    qdrant_path: str = "./data/qdrant"
+    qdrant_url: str = ""
+    qdrant_collection: str = "clinical_docs"
+
+    # Chunking
+    chunk_target_tokens: int = 300
+    chunk_min_tokens: int = 80
+    chunk_max_tokens: int = 450
+    chunk_overlap_tokens: int = 60
+    semantic_breakpoint_pctl: float = 90
+    xlsx_rows_per_chunk: int = 25
+    ocr_min_text_chars: int = 80
+
+    # Retrieval
+    retrieve_k_each: int = 30
+    rrf_k: int = 60
+    rerank_candidates: int = 20
+    final_k: int = 6
+    rerank_min_score: float = 0.05
+    context_token_budget: int = 6000
+
+    # Agent
+    prompt_version: str = "v2"
+    max_tool_iterations: int = 4
+    max_repair_attempts: int = 2
+    tool_timeout_s: float = 8.0
+    mock_tool_timeout: bool = False
+    mock_tool_failure_rate: float = 0.0
+
+    # Guardrails
+    phi_policy: Literal["review", "auto_redact", "allow"] = "review"
+    phi_score_threshold: float = 0.6
+    log_content: bool = False
+
+    # Session memory
+    memory_window_turns: int = 6
+    memory_summary_max_tokens: int = 250
+    session_ttl_minutes: int = 60
+
+    # Ingestion
+    max_upload_mb: int = 25
+    max_pages: int = 60
+    auto_ingest_samples: bool = True
+    data_dir: str = "./data"
+
+    # Cost accounting (USD per 1M tokens). Blank = unknown, cost is then reported as null.
+    price_chat_in: float | None = None
+    price_chat_out: float | None = None
+    price_light_in: float | None = None
+    price_light_out: float | None = None
+    price_embed_in: float | None = None
+
+    # Evals
+    ragas_judge_model: str = "gemini-3.5-flash-lite"
+    ragas_max_workers: int = 2
+
+    # Servers
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+    backend_url: str = "http://127.0.0.1:8000"
+    web_port: int = 3000
+
+    @field_validator(
+        "price_chat_in", "price_chat_out", "price_light_in", "price_light_out", "price_embed_in", mode="before"
+    )
+    @classmethod
+    def _blank_price_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @property
+    def has_api_key(self) -> bool:
+        return bool(self.gemini_api_key.get_secret_value().strip())
+
+    @staticmethod
+    def resolve(path: str) -> Path:
+        """Resolve a configured path against the repo root (not the current directory)."""
+        p = Path(path)
+        return p if p.is_absolute() else (REPO_ROOT / p).resolve()
+
+    @property
+    def data_path(self) -> Path:
+        return self.resolve(self.data_dir)
+
+    @property
+    def qdrant_dir(self) -> Path:
+        return self.resolve(self.qdrant_path)
+
+    @property
+    def media_path(self) -> Path:
+        return self.data_path / "media"
+
+    @property
+    def cache_path(self) -> Path:
+        return self.data_path / "cache"
+
+    @property
+    def registry_path(self) -> Path:
+        return self.data_path / "registry.json"
+
+    @property
+    def model_cache_path(self) -> Path:
+        return self.resolve(self.model_cache_dir) if self.model_cache_dir.strip() else self.data_path / "models"
+
+    def configured_models(self) -> dict[str, str]:
+        return {
+            "chat": self.gemini_chat_model,
+            "light": self.gemini_light_model,
+            "ocr": self.gemini_ocr_model,
+            "vision": self.gemini_vision_model,
+            "embed": self.gemini_embed_model,
+        }
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
