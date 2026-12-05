@@ -178,7 +178,7 @@ Qdrant server (`QDRANT_URL`) the collection is created with an **HNSW** index on
 settings) and keyword indexes on the filter fields. Checked on a local Qdrant 1.20.3 server on the 66 sample chunks,
 with the threshold lowered to 10 KB so the graph is built: HNSW returned 140 of 140 exact top-10 neighbours over the
 14 golden questions, and the retrieval ablation matched the exact-search figures. At this size HNSW changes neither
-quality nor speed measurably; it matters at scale.
+quality nor speed measurably; it matters at scale. The deterministic evaluation on the server also passed 14 of 14.
 
 ```powershell
 .\qdrant.exe                                   # official release binary, run from an empty data folder
