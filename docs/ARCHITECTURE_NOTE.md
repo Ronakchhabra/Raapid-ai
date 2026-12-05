@@ -2,7 +2,7 @@
 
 Synthetic data only. Detail and the build log are in `PROJECT_KNOWLEDGE.md`.
 
-**Verification status.** Run against the real Gemini API on 2026-12-05: 141 offline tests and 6 live tests pass, and the 14-question evaluation set passes in full (section 4). All data is synthetic and the set is small.
+**Verification status.** Run against the real Gemini API on 2026-12-05: 184 offline tests and 6 live tests pass, and the 14-question deterministic evaluation passes in full (section 4). All data is synthetic and the set is small.
 
 ## 1. Architecture
 
@@ -35,14 +35,16 @@ FastAPI service (one process) with a LangGraph agent, an MCP tool server, embedd
 
 14 synthetic golden questions (10 core) with expected status, documents, tools and codes. Four runners: a deterministic pass/fail gate (at least 8/10 core, plus hit@6 and MRR), RAGAS scores, a retrieval ablation, and a custom **G-Eval "audit readiness"** judge that follows five fixed steps (support, exactness, traceability, completeness, calibration), scores 0-10 over several samples and caps any answer with an unsupported statement at 4.
 
-| Measured live, prompt v2 | Result |
+| Measured live, final code (answer v3) | Result (earlier code with v2 in brackets) |
 |---|---|
-| Deterministic gate | core 10/10, all 14/14 (first run before fixes: 8/10, 12/14) |
-| RAGAS faithfulness / context recall / context precision | 0.974 / 1.000 / 0.816 |
-| G-Eval audit readiness | 1.000 mean; a control with corrupted answers scored 0.0-0.33 |
+| Deterministic gate | core 10/10, all 14/14 (14/14) |
+| RAGAS faithfulness / context recall / context precision | 0.957 / 0.955 / 0.800 (0.974 / 1.000 / 0.816) |
+| RAGAS answer correctness | 0.752 (0.818) |
+| G-Eval audit readiness | 0.950, 13/14 (1.000); a control with corrupted answers scored 0.0-0.33 |
 | Retrieval MRR: hybrid vs hybrid + rerank | 1.000 vs 0.864: the reranker did not help on this small set |
-| v1 vs v2 | both 14/14; v2 refused the injection item where v1 answered partially |
-| Latency p50 / p95; cost per question | 19.5 s / 41.7 s; about $0.013 (9.9k tokens in, 1.4k out) |
+| Latency p50 / p95; cost per question | 26.8 / 49.3 s, about $0.015 (19.5 / 41.7 s, $0.013) |
+
+The newer version did not score better in this single run; more than the prompt changed, so the cause is not isolated.
 
 ## 5. Known limitations
 

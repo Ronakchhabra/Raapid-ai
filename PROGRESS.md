@@ -13,7 +13,8 @@ Checklist from `project.md` Part B. "Built" means implemented and passing offlin
 - [x] **P7** Deterministic, RAGAS, G-Eval, ablation and v1/v2 runs done
 - [ ] **P8** Documents, PDFs, zip and demo transcript done; **video pending**
 
-Added on request: role-based access, an optional general-knowledge fallback, and a tunnel script.
+Added on request: role-based access, an optional general-knowledge fallback, and a tunnel script. Later, also on request: tools over MCP, prompts as skills (answer v3), CSV upload and
+text-to-SQL, and removal of unused files.
 
 ## Remaining
 

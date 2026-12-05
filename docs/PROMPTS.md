@@ -33,7 +33,11 @@ together. ReAct is carried by native function calling and thought summaries, not
 
 The examples use an invented policy unrelated to the corpus or the golden set, so they cannot leak answers.
 
-V3_RESULTS
+## Measured: v3 on the final code
+
+Deterministic gate 14/14. RAGAS answer correctness 0.752 and G-Eval 13/14, against 0.818 and 14/14 for v2 on the
+earlier code. **No improvement from v3 has been shown.** The code around the prompt also changed, so this is not a
+controlled comparison. Details: [EVAL_REPORT.md](EVAL_REPORT.md).
 
 ## What changed from v1 to v2, and why
 

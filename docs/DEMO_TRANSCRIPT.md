@@ -1,6 +1,7 @@
 # Demo transcript
 
 Recorded 2026-12-05 14:36 by `scripts/demo_run.py` against the real model. All data is synthetic. Responses are unedited.
+Recorded with answer prompt v2, before the tools moved to MCP and before the spreadsheet SQL tool.
 
 ## E01: Answered from a table and a chart image
 

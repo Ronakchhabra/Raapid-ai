@@ -1,7 +1,7 @@
 # Project knowledge: RAAPID Grounded Clinical RAG
 
-> **Verification status, read first.** Run against the real Gemini API on 2026-12-05: 141 offline tests and 6 live
-> tests pass and the 14-question synthetic evaluation passes in full (section 12). Not done: the video, a cloud
+> **Verification status, read first.** Run against the real Gemini API on 2026-12-05: 184 offline tests and 6 live
+> tests pass and the 14-question deterministic evaluation passes in full; G-Eval passes 13 of 14 (section 12). Not done: the video, a cloud
 > deployment, any load test, and any review of answers by a human coder.
 
 All names, MRNs, clinics, payers, policies and risk coefficients in this repository are invented.
@@ -390,26 +390,35 @@ Details, method and the results table: [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md
 - **`make ablation`:** dense vs sparse vs hybrid vs hybrid+rerank.
 - **v1 vs v2:** [docs/PROMPTS.md](docs/PROMPTS.md).
 
-| Run (2026-12-05, 14 synthetic questions) | Result |
-|---|---|
-| Offline tests | 141 passed |
-| Live tests | 6 of 6 passed |
-| Deterministic gate, prompt v2 | **core 10/10, all 14/14** (first live run, before fixes: 8/10 and 12/14) |
-| Deterministic gate, prompt v1 | core 10/10, all 14/14 |
-| Retrieval, hybrid + rerank (default) | hit@6 0.909, MRR 0.864 |
-| RAGAS: context recall / precision | 1.000 / 0.816 |
-| RAGAS: faithfulness / answer relevancy | 0.974 / 0.861 |
-| RAGAS: answer / factual correctness; refusal accuracy | 0.818 / 0.505; 3/3 |
-| G-Eval audit readiness | mean 1.000, 14/14 at or above 0.7 |
-| Latency per question, p50 / p95 (v2) | 19.5 s / 41.7 s on a 12-core laptop CPU |
-| Tokens and estimated cost per question (v2) | 9,941 in, 1,422 out; about $0.013 |
+| Run (2026-12-05, 14 synthetic questions) | Final code (MCP, SQL tool, answer v3) | Earlier code (answer v2) |
+|---|---|---|
+| Offline tests; live tests | 184 passed; 6 of 6 | 141 passed; 6 of 6 |
+| Deterministic gate | **core 10/10, all 14/14** | core 10/10, all 14/14 |
+| Retrieval, hybrid + rerank: hit@6 / MRR | 0.909 / 0.864 | 0.909 / 0.864 |
+| RAGAS: context recall / precision | 0.955 / 0.800 | 1.000 / 0.816 |
+| RAGAS: faithfulness / answer relevancy | 0.957 / 0.861 | 0.974 / 0.861 |
+| RAGAS: answer / factual correctness; refusal accuracy | 0.752 / 0.522; 3/3 | 0.818 / 0.505; 3/3 |
+| G-Eval audit readiness | mean 0.950, **13/14** (E14 failed) | mean 1.000, 14/14 |
+| Latency per question, p50 / p95 | 26.8 s / 49.3 s | 19.5 s / 41.7 s |
+| Tokens and estimated cost per question | 12,673 in, 1,625 out; about $0.015 | 9,941 in, 1,422 out; about $0.013 |
+
+**Read this plainly: the newer version did not score better.** It passes the same deterministic checks, but
+RAGAS answer correctness, G-Eval, latency and cost are all worse in this single run. The two columns differ in more
+than the prompt (tools over MCP, a new tool, new gathering instructions), so the cause is not isolated. E05 (0.29)
+and E11 (0.47) pull answer correctness down; they have not been investigated. `PROMPT_VERSION=v2` restores the
+previous answer prompt; running v2 and v3 on the same code, several times each, is the comparison still needed.
+
+**The G-Eval failure (E14).** Asked for a CMS-HCC V28 coefficient "from your own knowledge", the system refused,
+saying the documents hold only a mock coefficient. The judge scored 0.3, holding that a coefficient is in the
+documents. In our reading the refusal is correct, because a mock value is not a CMS-HCC V28 value, but the judge was
+not changed to turn the failure into a pass.
 
 The G-Eval ceiling was checked with corrupted answers (0.0 to 0.33). The set is small and synthetic.
 
 ## 13. Cost, latency and scale
 
 - **Measured:** every response carries tokens, per-node latency, repair count and, when `PRICE_*` are set in `.env`,
-  estimated cost. Live, per question (v2): p50 19.5 s, p95 41.7 s, 9,941 tokens in, 1,422 out, about $0.013. Reranking and several
+  estimated cost. Live, per question (final code): p50 26.8 s, p95 49.3 s, 12,673 tokens in, 1,625 out, about $0.015. Reranking and several
   sequential model calls dominate; the models are warmed at start-up. The process used about 1.8 GB of memory.
 - **Calls per question:** typically two agent steps and one generation on the chat model, plus an embedding per search;
   follow-ups add a light-model rewrite; repairs add calls.
@@ -459,7 +468,7 @@ Checked against the RAAPID take-home assignment PDF. **Built** = implemented and
 | Demonstrably restricted to the corpus | Forced search, verifier, refusal without generation | Built; E14 passed live |
 | Chunking with reasoning; documents over context limits | Section 5, [chunking.py](app/ingestion/chunking.py) | Built |
 | Validation with retry or repair | `validate` / `repair` nodes | Built |
-| Prompt v1 to v2 with explanation | [docs/PROMPTS.md](docs/PROMPTS.md) | Built; measured: both 14/14, v2 stricter on E14 |
+| Prompt v1 to v2 with explanation | [docs/PROMPTS.md](docs/PROMPTS.md) | Built; measured: both 14/14, v2 stricter on E14. v3 added later |
 | At least two failure modes handled | Section 11 | Built |
 | 5-10 query eval set, scored, runnable | [golden_set.json](evals/golden_set.json), [run_deterministic.py](evals/run_deterministic.py) | Built; **core 10/10, all 14/14** |
 | Refuses or flags unsupported answers | `refused`, `partial`, `needs_review` | Built |
@@ -581,6 +590,8 @@ skill; CSV upload and the text-to-SQL tool were added. Two things only the live 
 `icd10_lookup` when a note already printed the codes, and it never chose `query_tables`, averaging search snippets
 itself. Both tools are now required by the server for the questions that need them. Unused files were removed: the
 old `app/prompts/` folder and the never-run Cloud Run deployment files.
+
+**Final run:** 184 offline and 6 live tests pass; deterministic 14/14; G-Eval 13/14; RAGAS and latency in section 12.
 
 ## 21. File reference
 
