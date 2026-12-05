@@ -237,3 +237,5 @@ local.mk
 *.tsbuildinfo
 web/AGENTS.md
 dist/
+# local copies of data and settings backups (may hold secrets)
+/local/
