@@ -515,6 +515,10 @@ the core evaluation first passed live after all phases were built.
 **Added on request after the first live run:** streaming view, role-based access, general-knowledge fallback,
 tunnel sharing (`scripts/share.py`, tested) and Cloud Run files (`Dockerfile`, `docs/DEPLOY.md`, not yet run).
 
+**Then:** the general-knowledge fallback is recorded as its own tool call, `general_knowledge` (status and latency, also
+when it fails), and marked amber in the UI. Offline tests: 141 passed. One live refusal (E09, metformin) showed it
+after the document searches.
+
 ## 21. File reference
 
 | Path | Contents |
