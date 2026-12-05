@@ -77,7 +77,7 @@ export function DocumentPanel({ canUpload, canDelete }: { canUpload: boolean; ca
         <input {...getInputProps({ accept: ".pdf,.docx,.xlsx,.csv,.pptx,.txt,.md" })} />
         <Upload className="mx-auto mb-1 size-5 text-primary" />
         Drop files or click to upload
-        <p className="text-xs text-muted-foreground">PDF, DOCX, XLSX, PPTX, TXT, MD</p>
+        <p className="text-xs text-muted-foreground">PDF, DOCX, XLSX, CSV, PPTX, TXT, MD</p>
       </div>
       )}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

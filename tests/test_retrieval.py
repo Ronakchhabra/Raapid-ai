@@ -39,6 +39,14 @@ def test_threshold_drops_irrelevant_results(services):
     assert services.retriever.search("zzqx wvvk plmnb") == []
 
 
+def test_a_named_document_keeps_its_best_passages(services):
+    name = "04_clinic_note_alvarez_t2dm_ckd.docx"
+    hits = services.retriever.search("zzqx wvvk plmnb", filters={"doc_name": [name]})
+    assert 0 < len(hits) <= 3 and {h.doc_name for h in hits} == {name}
+    assert services.retriever.search("zzqx wvvk plmnb", filters={"doc_name": ["missing.pdf"]}) == []
+    assert services.retriever.search("zzqx wvvk plmnb", filters={"modality": ["table"]}) == []
+
+
 def test_context_budget_limits_results(services):
     services.settings.context_token_budget = 10
     assert len(services.retriever.search("diabetes insulin", mode="hybrid")) == 1

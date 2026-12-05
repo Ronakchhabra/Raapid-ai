@@ -1,8 +1,9 @@
 # RAAPID AI: complete project knowledge (Grounded Clinical RAG)
 
-> **Verification status, read first.** Run against the real Gemini API on 2026-12-05: 184 offline tests and 6 live
-> tests pass and the 14-question deterministic evaluation passes in full; G-Eval passes 13 of 14 (section 12). Not done: the video, a cloud
-> deployment, any load test, and any review of answers by a human coder.
+> **Verification status, read first.** Run against the real Gemini API. On 2026-12-05, 6 live tests passed, G-Eval
+> passed 13 of 14 and RAGAS was measured (section 12). On 2026-12-06, after the filtered-search and purge fixes, 191 offline tests
+> and the 14-question deterministic evaluation pass; G-Eval, RAGAS and the live tests were not re-run after those fixes.
+> Not done: the video, a cloud deployment, any load test, and any review of answers by a human coder.
 
 All names, MRNs, clinics, payers, policies and risk coefficients in this repository are invented.
 
@@ -13,7 +14,9 @@ Task 2 answers are in [RAAPID_AI_TASK2.md](RAAPID_AI_TASK2.md).
 1 Problem · 2 Quick start · 3 Architecture · 4 Ingestion · 5 Chunking · 6 Retrieval · 7 Agent · 8 Output schema ·
 9 Guardrails and PHI · 10 Session memory · 11 Errors · 12 Evaluation · 13 Cost and scale · 14 Limitations ·
 15 Productionising · 16 Assignment coverage · 17 Tech choices · 18 Glossary · 19 Talking points · 20 Build log ·
-21 File reference · 22 Differences from the specification
+21 File reference · 22 Differences from the specification ·
+**23 Implementation reference, end to end** (ingestion, chunking, metadata, vector database, filtering, models,
+prompts, display, storage, latency, sessions, settings)
 
 ## 1. What this is and the problem it solves
 
@@ -165,6 +168,8 @@ chart") would need a map-reduce pass, which is not built.
   calibration between the two searches.
 - **Rerank:** `BAAI/bge-reranker-base` cross-encoder on the top 10 (20 until measured: 5.5 s a search against 2.4 s at 8, same hit@6); its logits pass through a sigmoid to 0-1.
 - **Threshold and budget:** drop scores below `RERANK_MIN_SCORE=0.05`; keep at most 6 within 6,000 tokens.
+- **Metadata filtering:** by file name and content type; a named file keeps its 3 best passages even below the
+  threshold (section 23.5).
 - **Modes** `dense`, `sparse`, `hybrid`, `hybrid_rerank` can be chosen per request, which powers the ablation.
 
 **Ablation (live).** MRR: dense 0.955, sparse 0.886, hybrid 1.000, hybrid + rerank 0.864. On this small corpus the
@@ -343,7 +348,8 @@ low-confidence OCR, any suggested code, or a failed tool.
 **PHI handling here:** Presidio and spaCy run locally; extra recognisers for MRNs, dates of birth next to a birth cue,
 and names next to a clinical cue. Logs are JSON with a trace ID and drop message and document content unless
 `LOG_CONTENT=true`; PHI values are never logged and only entity types are stored with chunks. Sessions are in memory.
-`make purge` deletes uploaded files, vectors, media and caches.
+`make purge` deletes uploaded files, vectors (including a server collection), SQL tables, media, caches and the
+registry.
 
 **Role-based access** ([app/api/access.py](app/api/access.py)): `ACCESS_CODE` grants viewer (ask), `EDITOR_CODE`
 editor (also upload), `ADMIN_CODE` admin (also delete). With none set, local use is admin. The server enforces it,
@@ -428,6 +434,10 @@ previous answer prompt; running v2 and v3 on the same code, several times each, 
 saying the documents hold only a mock coefficient. The judge scored 0.3, holding that a coefficient is in the
 documents. In our reading the refusal is correct, because a mock value is not a CMS-HCC V28 value, but the judge was
 not changed to turn the failure into a pass.
+
+**After the filtered-search fix (2026-12-06, Qdrant server with HNSW):** deterministic gate core 10/10, all 14/14;
+hit@6 0.909, MRR 0.864; p50 20.6 s, p95 44.7 s; 13,193 tokens in, 1,798 out. One run, so differences from the table
+are not attributed to the fix.
 
 The G-Eval ceiling was checked with corrupted answers (0.0 to 0.33). The set is small and synthetic.
 
@@ -757,6 +767,10 @@ old `app/prompts/` folder and the never-run Cloud Run deployment files.
 replaced `PROJECT_KNOWLEDGE.md` and `docs/TASK2_ANSWERS.md`; the progress checklist and two superseded evaluation
 reports were removed.
 
+**Latest:** searches restricted to one file no longer come back empty (section 23.5); `make purge` now also removes uploads, SQL
+tables and a server collection; `make share` saves the latest
+link and codes to `local/live_link.txt`; section 23 added.
+
 ## 21. File reference
 
 | Path | Contents |
@@ -801,3 +815,211 @@ reports were removed.
 
 **Build machine note.** Windows 11 with a nearly full system drive: the virtualenv, caches, data and a portable
 Node 22 live on `D:`. A fresh clone needs none of this.
+
+## 23. Implementation reference, end to end
+
+Sections 4 to 11 give the design and its reasons. This section gives the mechanics, as implemented in the code.
+
+### 23.1 Ingestion, step by step
+
+| Step | What happens | Code |
+|---|---|---|
+| 1. Upload | `POST /api/documents`, at most 20 files; each read up to the size limit plus one byte | [documents.py](app/api/documents.py) |
+| 2. Validate | Type detected from the bytes; size (25 MB), page or slide (60) and archive-expansion limits; file name sanitised | [loaders](app/ingestion/loaders/) |
+| 3. Register | SHA-256 of the content; `doc_id` is its first 16 characters. A file already `ready` is not processed again | [pipeline.py](app/ingestion/pipeline.py) |
+| 4. Background job | Returns 202 at once. A lock processes one document at a time, to stay within model rate limits | `pipeline.process` |
+| 5. `extracting` | The format's loader produces typed elements: heading, text, table, plus images and pages needing OCR | one loader per format |
+| 6. `ocr` | Pages rendered at 200 DPI and transcribed by Gemini vision (skill `transcribe-page`): markdown, illegible-word count, handwriting flag, confidence | [ocr.py](app/ingestion/ocr.py) |
+| 7. `captioning` | Images converted to PNG, small ones dropped, duplicates removed by hash, saved, then described (skill `describe-figure`) as summary, figure type, visible text, key values | [images.py](app/ingestion/images.py) |
+| 8. `chunking` | Elements ordered by page and chunked (23.2) | [chunking.py](app/ingestion/chunking.py) |
+| 9. `embedding` | Dense and sparse vectors; PHI entity types detected per chunk; old points of the document deleted, new ones written | [embeddings.py](app/indexing/embeddings.py) |
+| 10. Spreadsheets | XLSX and CSV also loaded into SQLite for text-to-SQL | [tables](app/tables/) |
+| 11. Done | `ready`, `ready_with_warnings` or `failed`, with counts, warnings and the time per stage | `DocumentRecord` |
+
+**PDF specifics.** A line is a heading if its font is at least 1.12 times the body size and it is under 120
+characters. Lines in the top or bottom 8% that repeat across pages are removed as headers and footers. Tables are
+found with PyMuPDF and turned into markdown. A page goes to OCR if one image covers more than half of it, or it has
+fewer than 80 characters of native text.
+
+**XLSX specifics.** Each sheet is split into blocks; a block's first row is its header; rows are grouped 25 at a time
+with the header repeated. Images are captioned, and native charts are described from the chart XML.
+
+**Resilience.** OCR and caption calls run up to 4 at a time and are cached on disk by image hash. One failed page or
+image becomes a warning. A job interrupted by a restart is marked failed with advice to upload again.
+
+### 23.2 Chunking algorithm
+
+1. **Group by structure.** Adjacent text with the same type, page, sheet and section path forms one group. Tables and
+   images are never merged. Headings are not chunks; they live on in the section path.
+2. **Small groups** (300 tokens or fewer) and images become one chunk.
+3. **Tables** over 450 tokens are split by rows, repeating the header.
+4. **Long text** is split into sentences. `bge-small-en-v1.5` embeds them; the distance between the two sentences
+   before and the two after each position is measured; positions in the top 10% are breakpoints.
+5. A new chunk starts at a breakpoint, or on reaching 300 tokens, once it holds at least 80. It never exceeds 450
+   including overlap. A short tail joins the previous chunk if both fit.
+6. **Overlap:** up to 60 tokens of whole sentences from the previous chunk of the same group.
+7. **Two texts per chunk:** `display_text` (shown and quoted) and the embedded text, which adds the header
+   `[document | section | page or slide]`.
+
+This is a hybrid of structure-aware, semantic and size-bounded chunking with contextual headers. It was not compared
+against plain fixed-size chunking.
+
+### 23.3 Metadata stored with every chunk
+
+| Field | Meaning | Used for |
+|---|---|---|
+| `doc_id`, `doc_name` | Content-hash ID and file name | Citations, deletion, **filtering by name** |
+| `file_type` | pdf, docx, xlsx, csv, pptx, txt, md | Indexed; not exposed as a filter |
+| `modality` | text, table, image, ocr, notes | Citations, **filtering by content type** |
+| `page`, `sheet`, `section_path` | Where it came from | Citation location, contextual header |
+| `chunk_index`, `content_hash` | Position and source | Stable point ID: UUID5 of hash and index |
+| `token_count` | Size | Context budget |
+| `display_text`, `text` | Shown text; embedded and reranked text | Quoting; search |
+| `image_path` | Saved figure | Image shown with the answer |
+| `ocr_confidence` | low, medium, high | Review flag when low text is cited |
+| `phi_entities` | Entity **types** only, never values | Recorded; no filter or masking uses it yet |
+| `ingested_at` | UTC time | Record keeping |
+
+### 23.4 Vector database and index
+
+- **Qdrant**, one collection (`clinical_docs`) with two named vectors per point: `dense` (768 dimensions, cosine) and
+  `sparse` (BM25 term weights, with Qdrant's IDF modifier).
+- **Two modes.** Embedded (a folder, exact search, one process) is the default. Server mode (`QDRANT_URL`) adds the
+  **HNSW** graph (`m=16`, `ef_construct=100`, search `ef=128`, built above 10,000 KB of vectors) and keyword payload
+  indexes on `doc_id`, `doc_name`, `modality`, `file_type`.
+- IVF is not offered by Qdrant. At this corpus size the index choice does not change results (section 6).
+- A change of embedding dimension is detected at start-up and asks for a purge and re-ingest.
+- The document list is separate, in `registry.json`; spreadsheets are also in `tables.db`.
+
+### 23.5 Retrieval pipeline and metadata filtering
+
+`query -> dense top 30 + BM25 top 30 -> RRF (k=60) -> top 10 reranked -> drop below 0.05 -> at most 6 chunks, 6,000 tokens`
+
+**Metadata filtering is implemented.** `search_documents` takes two optional arguments, `modality` and `doc_name`,
+which become Qdrant `must` conditions applied inside both searches, before ranking. The model decides when to use
+them; the skill tells it to leave them unset unless useful. In four evaluation runs before the fix below, 16 of 137
+search calls used a filter: 15 on `doc_name`, 1 on `modality`.
+
+**A bug found in those runs, and the fix.** 7 of the 15 searches restricted to one file returned nothing, although
+the file held matches: vague wording scored below the rerank threshold. Now, if a `doc_name` filter is set and nothing
+clears the threshold, the **three best passages of that file** are kept. The search never widens to other files.
+Replayed on four of the failed queries, each now returns 3 passages. Their rerank scores are very low (under 0.05),
+so they lower confidence, and the answer prompt and verifier still decide whether they support anything.
+
+**Limits of the filtering.** File names must match exactly. There is no filter by page, date, file type or patient,
+and no filter control in the UI or REST API. It is a relevance aid, **not** access control: per-user or per-tenant
+filtering would have to be set by the server (section 15.4).
+
+### 23.6 Models
+
+| Task | Model | Where it runs |
+|---|---|---|
+| Tool choice and cited answer | `gemini-3.8-flash` | Gemini API |
+| Follow-up rewrite, search rewrite, memory summary | `gemini-3.5-flash-lite` | Gemini API |
+| OCR; figure captions | `gemini-3.8-flash`; `gemini-3.5-flash-lite` | Gemini API |
+| Dense embeddings | `gemini-embedding-001`, 768 dimensions, separate document and query task types, batches of 50 | Gemini API |
+| Sparse vectors | `Qdrant/bm25` (FastEmbed) | Local |
+| Chunk breakpoints | `BAAI/bge-small-en-v1.5` | Local |
+| Reranker | `BAAI/bge-reranker-base` cross-encoder, sigmoid scores | Local, CPU |
+| PHI detection | Presidio with spaCy `en_core_web_sm` and custom patterns | Local |
+
+Temperature is set to 0; `gemini-3.8-flash` reports that it uses fixed sampling and ignores the setting.
+
+### 23.7 How a model request is assembled
+
+- **Evidence gathering:** system message is the `gather-evidence` skill; the user message is the standalone question.
+  Tools are bound through native function calling. Tool results go back wrapped in `<tool_data>`.
+- **Answer:** system message is the `answer-v3` skill. The user message has, in order: the conversation so far (marked
+  as not evidence), the question, its standalone form, `CONTEXT` with one `<document id source location type>` block
+  per chunk, and `TOOL RESULTS`. Document text is escaped so it cannot close its own block.
+- **Structured output:** the `LLMDraft` JSON schema is enforced by the API, then checked again by code.
+- **Repair:** the same messages, plus the rejected reply and the list of errors (skill `repair-answer`).
+
+The full skill and technique table is in section 7.
+
+### 23.8 How data is shown
+
+| Part of the screen | Content |
+|---|---|
+| Sidebar | New and end session, signed-in role, upload area (by permission), documents with status, chunk count and warnings; polled every 1.5 s while processing |
+| While answering | Pipeline steps, elapsed seconds and the model's thought summaries, labelled as unchecked |
+| Answer card | Status, confidence level and score, human-review badge, tools used, the answer with clickable citation chips, refusal reason |
+| Extras | Cited figures as thumbnails; suggested codes with their evidence; the separate unverified general-knowledge box |
+| Details | Missing information, review and confidence reasons, each tool call with status and latency, PHI action, total time, tokens, cost, trace ID |
+| Citation drawer | File, page, sheet or slide, section, content type, the snippet (up to 700 characters) and image |
+| PHI dialog | Entity types and a redacted preview; redact, send as is, or cancel. Closing it cancels |
+
+Links and images inside model text are not rendered. The verified answer is revealed progressively in about 2 seconds.
+
+### 23.9 Where data lives
+
+| Data | Location | Removed by |
+|---|---|---|
+| Uploaded files | `DATA_DIR/uploads/<doc_id>/` | Document delete, `make purge` |
+| Extracted images | `DATA_DIR/media/<doc_id>/` | Document delete, `make purge` |
+| Vectors and chunk metadata | Embedded Qdrant folder, or the Qdrant server | Document delete, `make purge` |
+| Document registry | `DATA_DIR/registry.json` | Document delete, `make purge` |
+| Spreadsheet tables | `DATA_DIR/tables.db` | Document delete, `make purge` |
+| OCR and caption cache | `DATA_DIR/cache/` | `make purge` |
+| Sessions and paused reviews | Process memory only | End session, expiry, restart |
+| Latest public link and codes | `local/live_link.txt` (ignored by Git and the zip; holds secrets) | Overwritten by `make share` |
+| API key and settings | The root `.env` | by hand |
+
+Deleting a document does not remove its cached OCR and caption text; `make purge` does. There is no backup,
+versioning or encryption at rest.
+
+### 23.10 Latency management
+
+**In place**
+
+- Local models are loaded at start-up, so the first question does not pay for it.
+- Independent tool calls are requested together and run concurrently; blocking retrieval runs in worker threads.
+- Reranking is limited to 10 candidates (cut from 20 after measuring).
+- At most 6 agent steps and 2 repairs; light model for rewrites and summaries.
+- Limits: search 60 s, text-to-SQL 90 s, other tools 8 s, one model call 60 s, web proxy 180 s.
+- At most 4 concurrent asynchronous Gemini calls; 3 attempts with exponential backoff on 429, 5xx and network errors.
+- Streaming of steps and thoughts, with a ping every 10 s; if the browser leaves, the turn is cancelled.
+- OCR and captions cached by image hash; unchanged files skipped.
+
+**Measured.** One live request through the public link on 2026-12-06 took 24.4 s: answer generation 9.5 s, agent
+decisions 8.1 s, tools 6.7 s, PHI check 8 ms, verification under 1 ms. Evaluation p50 and p95 are in section 12.
+Every response reports its own per-step times in `meta.latency_ms`.
+
+**Not done:** no answer or query-embedding cache; dense and sparse searches run one after the other; one CPU reranker
+inference at a time, so concurrent users queue; no load test; no latency target or alerting.
+
+### 23.11 Session management
+
+1. The browser calls `POST /api/session` on the first question and keeps the random ID in `sessionStorage`.
+2. Each turn sends the ID. The server passes the last 6 turns and the rolling summary into the graph.
+3. A follow-up is rewritten as a standalone question before searching.
+4. After a finished turn the question (redacted if chosen), answer and cited file names are stored. Cancelled turns
+   are not.
+5. A seventh turn pushes the oldest into a summary of at most 250 tokens.
+6. A PHI pause keeps a checkpoint under `session:turn`. Resume claims it once; a new message discards it; a second
+   decision gets 409.
+7. The session ends on "End session", on leaving the page (`sendBeacon`), or after 60 idle minutes (swept every
+   minute). An unknown or expired ID gets 404, and the UI starts a fresh session once.
+
+Sessions are not tied to a person or a role code, live in one process and are lost on restart.
+
+### 23.12 Access, limits and logs
+
+- Roles: viewer (ask), editor (also upload), admin (also delete), from three codes, compared in constant time.
+  Health is the only open API path; `/mcp` needs the admin code.
+- `RATE_LIMIT_PER_HOUR` counts questions for the whole process, not per user; the share script sets 60.
+- Logs are JSON with a trace ID returned in `x-trace-id`. Fields that could carry content, and exception messages,
+  are dropped unless `LOG_CONTENT=true`.
+
+### 23.13 Main settings
+
+All are in [config.py](app/config.py) and [.env.example](.env.example).
+
+| Area | Settings and defaults |
+|---|---|
+| Chunking | `CHUNK_TARGET_TOKENS=300`, `MIN=80`, `MAX=450`, `OVERLAP=60`, `SEMANTIC_BREAKPOINT_PCTL=90`, `XLSX_ROWS_PER_CHUNK=25` |
+| Retrieval | `RETRIEVE_K_EACH=30`, `RRF_K=60`, `RERANK_CANDIDATES=10`, `FINAL_K=6`, `RERANK_MIN_SCORE=0.05`, `CONTEXT_TOKEN_BUDGET=6000` |
+| Index | `QDRANT_URL` blank, `QDRANT_HNSW_M=16`, `EF_CONSTRUCT=100`, `EF_SEARCH=128`, `THRESHOLD_KB=10000` |
+| Agent | `PROMPT_VERSION=v3`, `MAX_TOOL_ITERATIONS=6`, `MAX_REPAIR_ATTEMPTS=2`, `SHOW_THINKING=true`, `GENERAL_FALLBACK=false` |
+| Memory | `MEMORY_WINDOW_TURNS=6`, `MEMORY_SUMMARY_MAX_TOKENS=250`, `SESSION_TTL_MINUTES=60` |
+| Guardrails | `PHI_POLICY=review`, `PHI_SCORE_THRESHOLD=0.6`, `LOG_CONTENT=false` |

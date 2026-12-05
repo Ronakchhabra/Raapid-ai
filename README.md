@@ -30,7 +30,8 @@ Chat answers stream live steps and reasoning. Access roles (viewer, editor, admi
 `uv run python scripts/share.py` (or `make share`) builds the web app and opens a
 [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
 to your own machine; it needs `cloudflared` on PATH or `CLOUDFLARED=<path>`. Stop any running copy of the app first.
-It prints the link and one access code per role (viewer, editor, admin) and limits questions to 60 an hour.
+It prints the link and one access code per role (viewer, editor, admin) and limits questions to 60 an hour. The
+latest link and codes are also saved to `local/live_link.txt`, which Git ignores; treat it as secret.
 The link changes on every start, works only while your PC is on, and has no uptime guarantee. Synthetic data only.
 
 ## Documents

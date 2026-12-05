@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,6 +29,7 @@ from app.config import get_settings  # noqa: E402
 
 TUNNEL_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 QUESTIONS_PER_HOUR = "60"
+DETAILS = ROOT / "local" / "live_link.txt"  # ignored by Git and left out of the zip
 
 
 def _start(command: list[str], env: dict[str, str], **kwargs) -> subprocess.Popen:
@@ -59,6 +61,13 @@ def _public_url(tunnel: subprocess.Popen) -> str:
     if not ready.wait(60):
         raise SystemExit("cloudflared did not report a public URL. Check the network connection.")
     return found[0]
+
+
+def save_details(url: str, codes: dict[str, str], path: Path = DETAILS) -> None:
+    """Keep the latest link and codes in one place. The file holds secrets."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [f"PUBLIC_LINK={url}", *(f"{name}={code}" for name, code in codes.items())]
+    path.write_text("\n".join([f"# saved {datetime.now():%Y-%m-%d %H:%M}", *lines, ""]), encoding="utf-8")
 
 
 def main() -> int:
@@ -101,6 +110,8 @@ def main() -> int:
         print(f"Viewer code  : {codes['ACCESS_CODE']}   (ask questions)")
         print(f"Editor code  : {codes['EDITOR_CODE']}   (ask, upload)")
         print(f"Admin code   : {codes['ADMIN_CODE']}   (ask, upload, delete)")
+        save_details(url, codes)
+        print(f"Saved to     : {DETAILS}")
         print("Ctrl+C to take it down.\n", flush=True)
         while all(p.poll() is None for p in procs):
             time.sleep(0.5)

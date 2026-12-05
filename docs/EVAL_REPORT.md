@@ -132,3 +132,9 @@ model, and it ignores the temperature setting, so repeated samples vary little.
 - G-Eval and RAGAS were not run on v1, and v2 was not re-run on the final code. No human coder has scored any answer.
 - No load test; one question at a time.
 - The optional general-knowledge fallback is off in every evaluation and is not verified by any of them.
+
+## After the filtered-search fix (2026-12-06)
+
+Searches restricted to one file now keep that file's three best passages when none clears the rerank threshold.
+Deterministic run on a Qdrant server with HNSW: core 10/10, all 14/14, hit@6 0.909, MRR 0.864, p50 20.6 s,
+p95 44.7 s ([report](../evals/results/deterministic_20261206_005807.md)). G-Eval and RAGAS were not re-run.

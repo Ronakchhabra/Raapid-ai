@@ -13,6 +13,8 @@ from app.retrieval.fusion import rrf
 from app.retrieval.rerank import Reranker
 
 RetrievalMode = Literal["dense", "sparse", "hybrid", "hybrid_rerank"]
+# Passages kept from a named document when none of them clears the rerank threshold.
+NAMED_DOCUMENT_MIN = 3
 
 
 class RetrievedChunk(BaseModel):
@@ -75,11 +77,11 @@ class HybridRetriever:
             # Rerank on the contextual text so document and section names count.
             scores = self.reranker.rerank(query, [payloads[pid]["text"] for pid in candidates])
             rerank_scores = dict(zip(candidates, scores, strict=True))
-            ranked = sorted(
-                ((pid, sc) for pid, sc in rerank_scores.items() if sc >= s.rerank_min_score),
-                key=lambda pair: pair[1],
-                reverse=True,
-            )
+            ordered = sorted(rerank_scores.items(), key=lambda pair: pair[1], reverse=True)
+            ranked = [pair for pair in ordered if pair[1] >= s.rerank_min_score]
+            # The caller already chose the document, and vague wording inside it scores low: keep its best.
+            if not ranked and (filters or {}).get("doc_name"):
+                ranked = ordered[:NAMED_DOCUMENT_MIN]
 
         results: list[RetrievedChunk] = []
         budget = s.context_token_budget
