@@ -5,9 +5,11 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import StreamingResponse
 
 from app.agent.graph import TurnOutcome
 from app.api.deps import AnyServices, GeminiServices
+from app.api.stream import ndjson
 from app.memory.session_store import Session, Turn, thread_id
 from app.schemas.answer import GroundedAnswer
 from app.schemas.api import ChatRequest, InterruptResponse, ResumeRequest, SessionResponse
@@ -55,9 +57,7 @@ async def end_session(session_id: str, services: AnyServices) -> Response:
     return Response(status_code=204)
 
 
-@router.post("/chat", response_model=GroundedAnswer | InterruptResponse)
-async def chat(body: ChatRequest, services: GeminiServices) -> GroundedAnswer | InterruptResponse:
-    session = await _session(services, body.session_id)
+async def _chat(services: Services, session: Session, body: ChatRequest) -> GroundedAnswer | InterruptResponse:
     # A new message abandons any PHI question that was never answered.
     for stale in list(session.pending):
         services.runner.delete_thread(thread_id(session.session_id, stale))
@@ -74,11 +74,39 @@ async def chat(body: ChatRequest, services: GeminiServices) -> GroundedAnswer | 
     return await _reply(services, session, turn_id, body.retrieval_mode, outcome)
 
 
+def _claim_review(session: Session, turn_id: str) -> str:
+    mode = session.pending.pop(turn_id, None)  # popped first, so a decision is applied only once
+    if mode is None:
+        raise HTTPException(409, "There is no pending review for this turn.")
+    return mode
+
+
+async def _resume(
+    services: Services, session: Session, body: ResumeRequest, mode: str
+) -> GroundedAnswer | InterruptResponse:
+    outcome = await services.runner.resume(thread_id(session.session_id, body.turn_id), body.decision, mode)
+    return await _reply(services, session, body.turn_id, mode, outcome)
+
+
+@router.post("/chat", response_model=GroundedAnswer | InterruptResponse)
+async def chat(body: ChatRequest, services: GeminiServices) -> GroundedAnswer | InterruptResponse:
+    return await _chat(services, await _session(services, body.session_id), body)
+
+
 @router.post("/chat/resume", response_model=GroundedAnswer | InterruptResponse)
 async def resume(body: ResumeRequest, services: GeminiServices) -> GroundedAnswer | InterruptResponse:
     session = await _session(services, body.session_id)
-    mode = session.pending.pop(body.turn_id, None)  # popped first, so a decision is applied only once
-    if mode is None:
-        raise HTTPException(409, "There is no pending review for this turn.")
-    outcome = await services.runner.resume(thread_id(session.session_id, body.turn_id), body.decision, mode)
-    return await _reply(services, session, body.turn_id, mode, outcome)
+    return await _resume(services, session, body, _claim_review(session, body.turn_id))
+
+
+@router.post("/chat/stream")
+async def chat_stream(body: ChatRequest, services: GeminiServices) -> StreamingResponse:
+    session = await _session(services, body.session_id)  # a bad session is still a plain HTTP error
+    return ndjson(lambda: _chat(services, session, body))
+
+
+@router.post("/chat/resume/stream")
+async def resume_stream(body: ResumeRequest, services: GeminiServices) -> StreamingResponse:
+    session = await _session(services, body.session_id)
+    mode = _claim_review(session, body.turn_id)
+    return ndjson(lambda: _resume(services, session, body, mode))

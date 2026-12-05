@@ -33,7 +33,9 @@ PHI_ITEM = "E12"
 def client_for_demo() -> Iterator[httpx.Client]:
     settings = get_settings()
     if api_is_up(settings.backend_url):
-        with httpx.Client(base_url=settings.backend_url, timeout=300) as client:
+        code = settings.admin_code.get_secret_value() or settings.access_code.get_secret_value()
+        headers = {"x-access-code": code} if code else {}
+        with httpx.Client(base_url=settings.backend_url, headers=headers, timeout=300) as client:
             yield client
         return
     from fastapi.testclient import TestClient

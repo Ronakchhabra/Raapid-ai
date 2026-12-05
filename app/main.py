@@ -11,7 +11,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api import chat, documents, health, query
+from app.api import chat, documents, health, me, query
+from app.api.access import AccessGuard
 from app.config import REPO_ROOT, Settings, get_settings
 from app.llm.gemini import GeminiUnavailableError, MissingApiKeyError
 from app.logging import new_trace_id, setup_logging, trace_id_var
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
 
     app = FastAPI(title="RAAPID Grounded Clinical RAG", version="1.0.0", lifespan=lifespan)
     app.state.settings = settings
+    app.middleware("http")(AccessGuard(settings))  # added first, so the trace id wraps its replies too
 
     @app.middleware("http")
     async def add_trace_id(request: Request, call_next):
@@ -76,7 +78,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         body = {"detail": str(exc), "retry_after": exc.retry_after, "trace_id": trace_id_var.get()}
         return JSONResponse(body, status_code=503, headers={"Retry-After": str(exc.retry_after)})
 
-    for module in (health, documents, chat, query):
+    for module in (health, me, documents, chat, query):
         app.include_router(module.router)
     return app
 

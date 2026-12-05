@@ -235,4 +235,9 @@ scripts/assets/
 # machine-specific Makefile overrides
 local.mk
 *.tsbuildinfo
+web/AGENTS.md
 dist/
+
+# the pre-built index copied in for a container build (scripts/prepare_deploy.py)
+deploy/seed/*
+!deploy/seed/.gitkeep

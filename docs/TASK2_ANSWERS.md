@@ -1,6 +1,6 @@
 # Task 2: written answers
 
-References are to the Task 1 build. Its offline tests use scripted model replies; it has not yet been run against the live API.
+References are to the Task 1 build. It has been run live on a small synthetic set.
 
 ## 1. Debug it
 
@@ -29,7 +29,7 @@ Workflow: 50,000 chart summaries a month, about 2,000 input and (assumed) 400 ou
 
 Caveats that move the number: thinking tokens bill as output (800 extra per document adds $75 at 2026 rates). If the model itself requests the tool, there are two calls: about 207.5 M input and 22.5 M output, roughly **$240**. Embedding 100 M tokens once with `gemini-embedding-001` adds about $15.
 
-**Latency:** not yet measured against the live API. Planning assumption: a few seconds per Flash call and under a second for a local tool. 50,000 a month is about 70 an hour, so a concurrency of 4 is ample if each takes under 200 s. In the Task 1 build the measured local cost is the CPU reranker at 6-12 s per query. Each response records per-node latency, so p50 and p95 come from `make eval`.
+**Latency:** for this summary workflow it is an assumption (a few seconds per Flash call, under a second for a local tool); it was not measured. 50,000 a month is about 70 an hour, so a concurrency of 4 is ample if each takes under 200 s. The Task 1 question-answering loop, which makes several calls and reranks on a laptop CPU, measured p50 19.5 s and p95 41.7 s, at about $0.013 a question.
 
 **Single highest-leverage change: the Batch API.** It halves both prices with the same model and prompt, so accuracy is unaffected; chart summarisation is not interactive. The cost is turnaround in hours and asynchronous job handling. Routing easy documents to Flash-Lite saves more but must first pass the evaluation set.
 
@@ -53,7 +53,7 @@ Architecture: PHI guard, contextualize, a tool-calling agent loop, evidence grad
 
 ## 6. Deployment call
 
-**As-is: no, not with real data.** It has no authentication, uses the consumer Gemini API, keeps state in one process, and has not yet been evaluated live.
+**As-is: no, not with real data.** It has only shared role codes instead of user identities, uses the consumer Gemini API, keeps state in one process, and has been evaluated only on 14 synthetic questions.
 
 For a team trial tomorrow on synthetic data only: one container for API and web on a private VM or Cloud Run instance pinned to a single instance, behind an identity-aware proxy for access control; the key in a secret manager; JSON logs with trace IDs to the platform's logging, content logging off; alerts on error rate, latency, refusal rate and daily spend; rollback by redeploying the previous image tag, with prompts and model IDs versioned alongside it.
 

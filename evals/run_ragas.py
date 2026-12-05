@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import math
+from functools import partial
 
 from common import golden_items, open_services, run_item, table, write_report
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
@@ -23,7 +24,8 @@ from ragas.metrics import (
 METRICS = {
     "context_recall": LLMContextRecall,
     "context_precision": LLMContextPrecisionWithReference,
-    "answer_relevancy": ResponseRelevancy,
+    # strictness is the number of replies asked for at once; the judge model allows only one
+    "answer_relevancy": partial(ResponseRelevancy, strictness=1),
     "faithfulness": Faithfulness,
     "answer_correctness": AnswerCorrectness,
     "factual_correctness": FactualCorrectness,
@@ -56,6 +58,11 @@ async def collect(services, items: list[dict], prompt_version: str | None) -> tu
     return rows, refusals
 
 
+def score_of(scores: dict, name: str) -> float | None:
+    """Some metrics report under a longer column name, such as `factual_correctness(mode=f1)`."""
+    return next((v for key, v in scores.items() if key == name or key.startswith(f"{name}(")), None)
+
+
 def judge(settings, rows: list[dict], names: list[str]) -> list[dict]:
     key = settings.gemini_api_key.get_secret_value()
     llm = LangchainLLMWrapper(
@@ -70,7 +77,7 @@ def judge(settings, rows: list[dict], names: list[str]) -> list[dict]:
     result = evaluate(dataset=dataset, metrics=metrics, llm=llm, embeddings=embeddings, run_config=config)
     scored = []
     for row, scores in zip(rows, result.scores, strict=True):
-        values = {n: scores.get(m.name) for n, m in zip(names, metrics, strict=True)}
+        values = {n: score_of(scores, m.name) for n, m in zip(names, metrics, strict=True)}
         # A metric that failed (e.g. quota) comes back as NaN; report it as missing, never as zero.
         scored.append(
             {

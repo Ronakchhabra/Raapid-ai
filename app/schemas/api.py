@@ -20,6 +20,7 @@ class HealthResponse(BaseModel):
     qdrant: str
     docs: int
     chunks: int
+    read_only: bool = False
 
 
 class QueryRequest(BaseModel):
@@ -39,6 +40,12 @@ class ResumeRequest(BaseModel):
     session_id: str
     turn_id: str
     decision: Literal["redact", "proceed", "cancel"]
+
+
+class MeResponse(BaseModel):
+    role: Literal["viewer", "editor", "admin"]
+    permissions: list[Literal["ask", "upload", "delete"]]
+    sign_in_required: bool
 
 
 class SessionResponse(BaseModel):

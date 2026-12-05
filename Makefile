@@ -4,7 +4,7 @@
 
 PY = uv run python
 
-.PHONY: setup check-models api web dev ingest test test-live eval ragas geval ablation demo purge pdfs package lint
+.PHONY: setup check-models api web dev ingest test test-live eval ragas geval ablation demo share purge pdfs package lint
 
 setup:
 	uv sync
@@ -46,6 +46,9 @@ geval:
 
 ablation:
 	$(PY) evals/run_ablation.py
+
+share:
+	$(PY) scripts/share.py
 
 demo:
 	$(PY) scripts/demo_run.py

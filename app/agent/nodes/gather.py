@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -14,6 +15,20 @@ from app.agent.state import AgentState
 from app.prompts import load_prompt
 
 SEARCH = "search_documents"
+CODE = re.compile(r"\b[A-TV-Z]\d{2}\.\d{1,4}\b")
+ASKS_ELIGIBILITY = re.compile(r"\b(meets?|qualif\w+|satisf\w+|eligib\w+)\b", re.I)
+COVERAGE = re.compile(r"\b(coverage|criteria|policy)\b", re.I)
+COEFFICIENT = re.compile(r"\b(coefficient|risk score)", re.I)
+
+
+def required_tools(question: str) -> list[str]:
+    """Tools the answer must not do without: eligibility is judged and scores are added up by code."""
+    required = []
+    if ASKS_ELIGIBILITY.search(question) and COVERAGE.search(question):
+        required.append("check_coverage_criteria")
+    if COEFFICIENT.search(question) and len(set(CODE.findall(question))) > 1:
+        required.append("risk_score_calculator")
+    return required
 
 
 def location(chunk: dict) -> str:
@@ -35,8 +50,18 @@ def make_agent(deps: AgentDeps, tools: list[BaseTool]):
         new = [] if history else [SystemMessage(load_prompt("agent")), HumanMessage(state["standalone_query"])]
         force = state.get("force_search", True)
         model, name = deps.llm(False)
-        bound = model.bind_tools(tools, tool_choice=SEARCH if force else None)
-        reply = await deps.invoke(bound, [*history, *new], name)
+        called = {record["tool"] for record in state.get("tool_calls", [])}
+        missing = [t for t in required_tools(state["standalone_query"]) if t not in called and state.get("retrieved")]
+        last_step = state.get("iterations", 0) + 1 >= deps.settings.max_tool_iterations
+
+        async def ask(tool_choice: str | None) -> AIMessage:
+            return await deps.invoke(model.bind_tools(tools, tool_choice=tool_choice), [*history, *new], name)
+
+        choice = SEARCH if force else (missing[0] if missing and last_step else None)
+        reply = await ask(choice)
+        # The model may stop, or run out of steps, without a tool the question depends on: require it.
+        if missing and choice is None and not reply.tool_calls:
+            reply = await ask(missing[0])
         # Grounding guarantee: the first step always searches the corpus, whatever the model returned.
         if force and not any(c["name"] == SEARCH for c in reply.tool_calls):
             reply = forced_search(state["standalone_query"])

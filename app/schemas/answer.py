@@ -93,6 +93,7 @@ class GroundedAnswer(BaseModel):
     confidence: Confidence
     missing_information: list[str] = []
     refusal_reason: str | None = None
+    general_answer: str | None = None  # unverified general knowledge after a refusal; never grounded
     needs_human_review: bool
     review_reasons: list[str] = []
     phi: PhiInfo = PhiInfo()

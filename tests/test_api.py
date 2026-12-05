@@ -2,19 +2,12 @@
 
 from __future__ import annotations
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.fakes import done, grounded_draft, tool_call
 
 SEARCH = tool_call("search_documents", {"query": "CGM coverage criteria"})
-
-
-@pytest.fixture
-def client(services):
-    with TestClient(create_app(services=services)) as test_client:
-        yield test_client
 
 
 def test_health_reports_store_without_key(client):

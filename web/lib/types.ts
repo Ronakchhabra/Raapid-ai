@@ -27,6 +27,7 @@ export interface GroundedAnswer {
   confidence: { score: number; level: Level; reasons: string[] };
   missing_information: string[];
   refusal_reason: string | null;
+  general_answer: string | null; // unverified, not from the documents
   needs_human_review: boolean;
   review_reasons: string[];
   phi: { detected: boolean; entity_types: string[]; action: string };
@@ -37,6 +38,19 @@ export interface Interrupt {
   status: "interrupt";
   turn_id: string;
   review: { entities: { type: string; score: number }[]; redacted_preview: string };
+}
+
+export type Permission = "ask" | "upload" | "delete";
+
+export interface Me {
+  role: "viewer" | "editor" | "admin";
+  permissions: Permission[];
+  sign_in_required: boolean;
+}
+
+export interface ProgressEvent {
+  type: "step" | "thought";
+  text: string;
 }
 
 export interface DocumentRecord {
@@ -54,4 +68,5 @@ export interface Health {
   missing_models: string[];
   docs: number;
   chunks: number;
+  read_only: boolean;
 }

@@ -3,8 +3,10 @@ from __future__ import annotations
 import shutil
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.config import REPO_ROOT, Settings, get_settings
+from app.main import create_app
 from app.services import Services, build_services
 from tests.fakes import FakeChatModel, FakeDenseEmbedder, FakeReranker, FakeVision, fake_sentence_embedder
 
@@ -80,3 +82,9 @@ def empty_services(tmp_path, chat, vision):
     built = make_services(make_settings(tmp_path), chat, vision)
     yield built
     built.store.close()
+
+
+@pytest.fixture
+def client(services):
+    with TestClient(create_app(services=services)) as test_client:
+        yield test_client

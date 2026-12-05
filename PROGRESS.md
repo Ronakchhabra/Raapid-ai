@@ -6,18 +6,17 @@ Checklist from `project.md` Part B. "Built" means implemented and passing offlin
 - [x] **P0** Scaffold and sample data
 - [x] **P1** Ingestion, index, hybrid retrieval (built)
 - [x] **P2** Agent core and `/api/query` (built)
-- [ ] **P3** Core checkpoint: runner built; **live pass (8/10 core) and `v-core` tag pending**
-- [x] **P4** Multimodal ingestion (built; live OCR and captions unverified)
-- [x] **P5** PHI review, session memory, chat API (built)
-- [x] **P6** Web UI on shadcn/ui (built; browser run with a scripted model)
-- [ ] **P7** RAGAS, G-Eval, ablation runners built; **results pending**
-- [ ] **P8** Documents, PDFs and zip done; **demo transcript and video pending**
+- [x] **P3** Core checkpoint: passed live, core 10/10 (no `v-core` tag: later phases were already built)
+- [x] **P4** Multimodal ingestion (live OCR and captions run)
+- [x] **P5** PHI review, session memory, chat API
+- [x] **P6** Web UI on shadcn/ui, with live streaming of steps and reasoning
+- [x] **P7** Deterministic, RAGAS, G-Eval, ablation and v1/v2 runs done
+- [ ] **P8** Documents, PDFs, zip and demo transcript done; **video pending**
 
-## Remaining, in order
+Added on request: role-based access, an optional general-knowledge fallback, a tunnel script and deployment files
+(the Cloud Run deployment itself has not been run).
 
-1. Put `GEMINI_API_KEY` in `.env`.
-2. `make check-models`, `make test-live`.
-3. `make eval` (tune `RERANK_MIN_SCORE` if needed), then `git tag v-core`.
-4. `make ragas`, `make geval`, `make ablation`, prompt v1 vs v2; fill `docs/EVAL_REPORT.md` and `docs/PROMPTS.md`.
-5. `make demo`; update latency and cost figures; `make pdfs`.
-6. Record the video; `make package`.
+## Remaining
+
+1. Record the video (`docs/VIDEO_SCRIPT.md`).
+2. Send the repository or zip, the two PDFs and the video link.

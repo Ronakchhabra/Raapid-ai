@@ -9,6 +9,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
+import aiohttp
+import httpx
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -33,7 +35,8 @@ class GeminiUnavailableError(RuntimeError):
     """Raised after retries are exhausted on 429/5xx. The API turns it into a 503."""
 
     def __init__(self, status: int | None) -> None:
-        super().__init__(f"Gemini is unavailable (status {status}). Retry later.")
+        cause = f"status {status}" if status else "network error"
+        super().__init__(f"Gemini is unavailable ({cause}). Retry later.")
         self.status = status
         self.retry_after = RETRY_AFTER_S
 
@@ -49,8 +52,27 @@ def _status_code(exc: BaseException) -> int | None:
     return None
 
 
+# Failures to reach the service at all: DNS, refused or dropped connections, timeouts.
+NETWORK_ERRORS: tuple[type[BaseException], ...] = (
+    ConnectionError,
+    TimeoutError,
+    aiohttp.ClientConnectionError,
+    httpx.TransportError,
+)
+
+
+def _is_network_error(exc: BaseException) -> bool:
+    seen: BaseException | None = exc
+    while seen is not None:
+        # The google-genai SDK may use `httpx2`, whose classes are separate from `httpx`: match its base by name.
+        if isinstance(seen, NETWORK_ERRORS) or any(c.__name__ == "TransportError" for c in type(seen).__mro__):
+            return True
+        seen = seen.__cause__
+    return False
+
+
 def is_retryable(exc: BaseException) -> bool:
-    if isinstance(exc, genai_errors.ServerError):
+    if isinstance(exc, genai_errors.ServerError) or _is_network_error(exc):
         return True
     code = _status_code(exc)
     return code == 429 or (code is not None and 500 <= code < 600)
@@ -189,7 +211,10 @@ def chat_model(
 ) -> ChatGoogleGenerativeAI:
     settings = settings or get_settings()
     name = model or (settings.gemini_light_model if light else settings.gemini_chat_model)
+    # Thought summaries arrive only on a streamed call; `ainvoke` still returns the whole message.
+    thinking = {"include_thoughts": True, "streaming": True} if settings.show_thinking else {}
     return ChatGoogleGenerativeAI(
+        **thinking,
         model=name,
         temperature=settings.llm_temperature if temperature is None else temperature,
         google_api_key=_require_key(settings),

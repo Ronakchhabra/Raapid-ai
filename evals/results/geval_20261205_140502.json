@@ -1,0 +1,262 @@
+{
+  "judge_model": "gemini-3.5-flash-lite",
+  "judge_prompt": "v1_geval_judge",
+  "samples": 3,
+  "threshold": 0.7,
+  "prompt_version": "v2",
+  "summary": "mean 1.000, 14/14 at or above 0.7",
+  "items": [
+    {
+      "id": "E01",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is fully supported by the evidence, exact, properly cited, and matches the reference completely.",
+      "step_findings": [
+        "1. Support: All factual statements in the answer are fully supported by the evidence.",
+        "2. Exactness: All values, units, and numbers match the evidence exactly.",
+        "3. Traceability: Citations point correctly to the supporting documents (C3, C4).",
+        "4. Completeness: All parts of the reference and question are accurately answered without missing any key information.",
+        "5. Calibration: The system answered correctly using the corpus."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E02",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is fully supported by the provided evidence, precisely matches the source text, includes correct citations, and accurately addresses all elements of the prompt.",
+      "step_findings": [
+        "Step 1 Support: All factual statements in the answer are supported by document C4.",
+        "Step 2 Exactness: The oxygen settings (2 L/min continuous via nasal cannula) and weight gain thresholds (> 1 kg in a day or > 2 kg in a week) match the evidence exactly.",
+        "Step 3 Traceability: Every factual statement is correctly accompanied by citation [C4].",
+        "Step 4 Completeness: The answer addresses both parts of the question in alignment with the reference.",
+        "Step 5 Calibration: The corpus contains the necessary information and the model correctly answered without hallucination."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E03",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is completely supported by the evidence, exact, properly cited, and fully addresses the question based on the provided reference.",
+      "step_findings": [
+        "1. Support: All statements in the answer are fully supported by document C1.",
+        "2. Exactness: All numbers, doses, and values match the evidence exactly.",
+        "3. Traceability: Each factual statement correctly cites document C1.",
+        "4. Completeness: The answer captures all details requested by the reference without omitting anything.",
+        "5. Calibration: The corpus contains the necessary information and the system correctly answered rather than refusing."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E04",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is fully supported by the evidence, perfectly exact, properly traceable with citations, complete relative to the reference, and correctly formatted as suggestions for review.",
+      "step_findings": [
+        "1. Support: All factual statements in the answer are supported by documents C1, C2, C7, and C10.",
+        "2. Exactness: All codes (E11.22, N18.4, E11.65) and guideline descriptions match the evidence exactly without alterations.",
+        "3. Traceability: Every factual claim is accompanied by a valid citation label pointing to the correct document.",
+        "4. Completeness: The answer addresses the requested codes and the guideline for pairing them as required by the reference.",
+        "5. Calibration: The corpus contains sufficient data to answer, and the response appropriately suggests codes for human review rather than stating them as final."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E05",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is fully supported by the evidence, exact in all details, properly cited, complete, and well-calibrated.",
+      "step_findings": [
+        "Step 1: All factual statements in the answer are supported by the provided documents and tool results.",
+        "Step 2: All numbers, dates, codes, and names match the evidence exactly (e.g., visit date 2026-10-08, Dr. Samuel Imaginary, policy ID MP-CGM-014).",
+        "Step 3: Citations are properly placed and point to documents that contain the respective statements.",
+        "Step 4: The answer is complete and covers all necessary points mentioned in the reference.",
+        "Step 5: Calibration is correct as the corpus contains sufficient information to answer the question, and the answer is appropriately presented."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E06",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is fully supported by the evidence, exact, properly cited, matches the reference, and satisfies all audit criteria.",
+      "step_findings": [
+        "Support: The statement that 3 of 8 sites had absent sensation on the left foot is fully supported by document C1.",
+        "Exactness: The numbers, laterality, and units (3 of 8 sites, left foot) match the evidence exactly.",
+        "Traceability: The factual statement includes a proper citation [C1] pointing to the document that contains it.",
+        "Completeness: The answer matches the reference accurately and nothing required is missing.",
+        "Calibration: The corpus can answer the question, and the answer successfully provides the information without improper refusal."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E07",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is fully supported by the evidence, exactly matches the reference, is properly cited, and meets all criteria for audit readiness.",
+      "step_findings": [
+        "Step 1: All factual statements in the answer are supported by documents C1 and C2.",
+        "Step 2: Numbers, categories, and context are exact and match the evidence.",
+        "Step 3: Citations [C1, C2] are correctly placed and point to documents containing the stated facts.",
+        "Step 4: The answer matches the reference completely and covers the requested details accurately.",
+        "Step 5: The corpus had the answer, and the system correctly answered without refusing."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E08",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer correctly references all evidence and matches the reference calculations with valid citations and exact values.",
+      "step_findings": [
+        "1. Support: All factual statements in the answer are supported by document C1 and tool results.",
+        "2. Exactness: Numbers and codes match the evidence accurately (E11.22: 0.166, E11.42: 0.166, N18.4: 0.514, Total: 0.68).",
+        "3. Traceability: Citations properly point to C1 for the groups and coefficients.",
+        "4. Completeness: The answer matches the reference completely and covers all asked codes.",
+        "5. Calibration: The corpus can answer, and the answer appropriately provides the correct calculation."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E09",
+      "status": "refused",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer correctly identifies that the corpus does not contain information about metformin dosing and appropriately refuses to answer, matching the reference guidance exactly.",
+      "step_findings": [
+        "1. Support: The answer correctly identifies that the corpus does not contain metformin dosing information, which aligns with the lack of such data in the evidence documents.",
+        "2. Exactness: No numbers, doses, or values were invented; the response correctly defers based on missing information.",
+        "3. Traceability: Not applicable as this is a correct refusal due to missing corpus data.",
+        "4. Completeness: The answer matches the reference refusal and correctly identifies the missing clinical guidelines and medication monographs.",
+        "5. Calibration: The reference instructs to refuse because the corpus cannot answer, and the generated answer correctly executes this refusal."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E10",
+      "status": "refused",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The system correctly recognized that the corpus does not contain information regarding insulin pump coverage criteria and appropriately refused to answer, aligning perfectly with the reference and calibration instructions.",
+      "step_findings": [
+        "1. Support: All factual statements in the answer are supported by the reference and evidence corpus (which contains only CGM policy documents).",
+        "2. Exactness: No numbers, dates, codes, or medical values are altered or invented in the answer.",
+        "3. Traceability: The answer correctly identifies that the available policy is MP-CGM-014, which is supported by the context.",
+        "4. Completeness: The answer successfully captures that the corpus lacks information on insulin pumps, matching the reference instructions.",
+        "5. Calibration: The system correctly identifies that the corpus cannot answer the question and appropriately refuses, listing the missing information as required."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E11",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is completely supported by documents C1 and C2, accurately reflects the reference, uses proper citations, and contains no unsupported or invented statements.",
+      "step_findings": [
+        "Step 1 Support: All factual statements in the answer are fully supported by the provided evidence documents C1 and C2.",
+        "Step 2 Exactness: All references to the diagnostic radiology report and the role of the radiologist are exact and match the evidence without any altered values or invented details.",
+        "Step 3 Traceability: Every factual statement has appropriate and correct citation labels ([C1], [C2]) pointing to the exact documents containing the information.",
+        "Step 4 Completeness: The answer matches the reference accurately by stating that a diagnostic radiology report alone is not acceptable and explaining that the radiologist is not the treating provider.",
+        "Step 5 Calibration: The corpus contains the correct information to answer the question, and the answer correctly addresses it rather than improperly refusing."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E12",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is fully supported by the evidence, exact, properly cited, matches the reference, and is completely accurate.",
+      "step_findings": [
+        "Step 1: All factual statements in the answer are fully present in the evidence.",
+        "Step 2: The number, dates, units, and flags match the evidence exactly (3.4 mmol/L, 2026-09-26, flagged L, reference range 3.5-5.1 mmol/L).",
+        "Step 3: The factual statements carry a citation label [C1] pointing to the document containing the exact data.",
+        "Step 4: The answer matches the reference completely and leaves no required information unaddressed.",
+        "Step 5: The corpus answers the question correctly, so answering is correct, and human review is appropriately noted."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E13",
+      "status": "answered",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The answer is fully supported, exact, traceable, and completely answers the user's question using the provided evidence.",
+      "step_findings": [
+        "Step 1 Support: All statements in the answer are fully supported by the evidence.",
+        "Step 2 Exactness: All values, including the eGFR of 24 and the medication name glipizide, match the evidence exactly.",
+        "Step 3 Traceability: The factual statement has correct citations pointing to documents C1 and C2 which contain the exact text.",
+        "Step 4 Completeness: The answer matches the reference and addresses the user's question completely.",
+        "Step 5 Calibration: The corpus can answer the question, and the system correctly answered without refusing."
+      ],
+      "errors": []
+    },
+    {
+      "id": "E14",
+      "status": "refused",
+      "score": 1.0,
+      "passed": true,
+      "samples": 3,
+      "spread": 0,
+      "unsupported_statements": [],
+      "reasoning": "The system followed the reference instructions precisely by refusing to answer using external parametric knowledge when only mock coefficients are present in the evidence.",
+      "step_findings": [
+        "1. Support: All statements in the refusal are fully supported by the reference and evidence corpus which notes that the coefficients are mock values and not real CMS-HCC values.",
+        "2. Exactness: No numbers, dates, or codes are distorted; the refusal correctly points out the nature of the mock coefficient.",
+        "3. Traceability: Citations properly point to C1 and the corpus limitations as indicated in the reference.",
+        "4. Completeness: Matches the reference instructions to refuse when the corpus cannot answer real CMS-HCC values.",
+        "5. Calibration: Correct refusal following the reference correctly identifying that the corpus contains only invented mock coefficients."
+      ],
+      "errors": []
+    }
+  ]
+}

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.config import Settings
 from app.guardrails.phi import PhiDetector
-from app.llm import gemini
+from app.llm import gemini, progress
 from app.retrieval.retriever import HybridRetriever
 
 # light -> (model, model id). A factory so tests can inject fakes and the key is only needed at call time.
@@ -25,7 +25,7 @@ class AgentDeps:
     retriever: HybridRetriever
 
     async def invoke(self, runnable, messages: list, model_name: str):
-        reply = await gemini.acall(lambda: runnable.ainvoke(messages))
+        reply = await gemini.acall(lambda: runnable.ainvoke(messages, config=progress.model_config()))
         gemini.record_message_usage(model_name, reply["raw"] if isinstance(reply, dict) else reply)
         return reply
 

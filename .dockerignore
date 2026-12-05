@@ -1,0 +1,11 @@
+# Allow-list: nothing reaches the image (or the build upload) unless named here. `.env` is never named.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!Dockerfile
+!app
+!sample_docs
+!scripts/warmup_models.py
+!deploy/seed
+**/__pycache__

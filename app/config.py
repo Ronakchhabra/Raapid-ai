@@ -52,14 +52,15 @@ class Settings(BaseSettings):
     # Retrieval
     retrieve_k_each: int = 30
     rrf_k: int = 60
-    rerank_candidates: int = 20
+    rerank_candidates: int = 10
     final_k: int = 6
     rerank_min_score: float = 0.05
     context_token_budget: int = 6000
 
     # Agent
     prompt_version: str = "v2"
-    max_tool_iterations: int = 4
+    max_tool_iterations: int = 6
+    show_thinking: bool = True  # stream the model's thought summaries to the chat UI (never logged)
     max_repair_attempts: int = 2
     tool_timeout_s: float = 8.0
     search_timeout_s: float = 60.0  # includes embedding and CPU reranking
@@ -70,6 +71,16 @@ class Settings(BaseSettings):
     phi_policy: Literal["review", "auto_redact", "allow"] = "review"
     phi_score_threshold: float = 0.6
     log_content: bool = False
+
+    # After a refusal, also show the model's general knowledge, apart and labelled unverified
+    general_fallback: bool = False
+
+    # Access and public deployment (all off for local use). Each code grants one role.
+    access_code: SecretStr = SecretStr("")  # viewer: ask questions
+    editor_code: SecretStr = SecretStr("")  # editor: also upload
+    admin_code: SecretStr = SecretStr("")  # admin: also delete
+    rate_limit_per_hour: int = 0  # 0 = no limit
+    read_only: bool = False  # disables upload and delete
 
     # Session memory
     memory_window_turns: int = 6
@@ -115,6 +126,10 @@ class Settings(BaseSettings):
         """Resolve a configured path against the repo root (not the current directory)."""
         p = Path(path)
         return p if p.is_absolute() else (REPO_ROOT / p).resolve()
+
+    @property
+    def has_access_codes(self) -> bool:
+        return any(c.get_secret_value() for c in (self.access_code, self.editor_code, self.admin_code))
 
     @property
     def data_path(self) -> Path:

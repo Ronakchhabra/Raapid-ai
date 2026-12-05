@@ -2,6 +2,8 @@
 
 import { LogOut, Plus, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { AccessGate, signOut } from "@/components/AccessGate";
+import { LiveActivity } from "@/components/Activity";
 import { CitationDrawer, PhiReviewDialog } from "@/components/Dialogs";
 import { DocumentPanel } from "@/components/DocumentPanel";
 import { MessageCard } from "@/components/MessageCard";
@@ -10,9 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 import { endSession, endSessionOnLeave, ensureSession, forgetSession } from "@/lib/session";
-import type { Citation, GroundedAnswer, Health, Interrupt, PhiDecision } from "@/lib/types";
+import type { Citation, GroundedAnswer, Health, Interrupt, Me, PhiDecision, ProgressEvent } from "@/lib/types";
 
-type Message = { role: "user"; text: string } | { role: "assistant"; answer: GroundedAnswer };
+type Message = { role: "user"; text: string } | { role: "assistant"; answer: GroundedAnswer; activity: ProgressEvent[] };
 
 const EXAMPLES = [
   "Does the endocrinology patient meet the Northwind CGM coverage criteria? Cite the criteria.",
@@ -28,6 +30,10 @@ const BANNERS: Record<string, string> = {
 };
 
 export default function Home() {
+  return <AccessGate>{(me) => <Chat me={me} />}</AccessGate>;
+}
+
+function Chat({ me }: { me: Me }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,6 +42,8 @@ export default function Home() {
   const [cited, setCited] = useState<Citation | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const [activity, setActivity] = useState<ProgressEvent[]>([]);
+  const trace = useRef<ProgressEvent[]>([]); // the current turn, kept across a PHI pause
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => setError("Cannot reach the API. Start it with `make api`."));
@@ -47,9 +55,22 @@ export default function Home() {
     end.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy]);
 
+  const progress = (event: ProgressEvent) => {
+    trace.current = [...trace.current, event];
+    setActivity(trace.current);
+  };
+
+  const clearTrace = () => {
+    trace.current = [];
+    setActivity([]);
+  };
+
   const receive = (session: string, reply: GroundedAnswer | Interrupt) => {
     if (reply.status === "interrupt") setPending({ session, interrupt: reply });
-    else setMessages((m) => [...m, { role: "assistant", answer: reply }]);
+    else {
+      const found = trace.current;
+      setMessages((m) => [...m, { role: "assistant", answer: reply, activity: found }]);
+    }
   };
 
   const run = async (work: () => Promise<void>) => {
@@ -68,16 +89,17 @@ export default function Home() {
     const question = text.trim();
     if (!question || busy || pending) return;
     setInput("");
+    clearTrace();
     setMessages((m) => [...m, { role: "user", text: question }]);
     void run(async () => {
       const session = await ensureSession();
       try {
-        receive(session, await api.chat(session, question));
+        receive(session, await api.chat(session, question, progress));
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 404) throw e;
         forgetSession(); // expired or the server restarted: start a fresh session once
         const fresh = await ensureSession();
-        receive(fresh, await api.chat(fresh, question));
+        receive(fresh, await api.chat(fresh, question, progress));
       }
     });
   };
@@ -85,11 +107,13 @@ export default function Home() {
   const decide = (decision: PhiDecision) => {
     if (!pending) return;
     const { session, interrupt } = pending;
+    setPending(null); // close the dialog so the progress is visible
     void run(async () => {
       try {
-        receive(session, await api.resume(session, interrupt.turn_id, decision));
-      } finally {
-        setPending(null);
+        receive(session, await api.resume(session, interrupt.turn_id, decision, progress));
+      } catch (e) {
+        clearTrace();
+        throw e;
       }
     });
   };
@@ -118,7 +142,17 @@ export default function Home() {
             <LogOut /> End session
           </Button>
         </div>
-        <DocumentPanel />
+        {me.sign_in_required && (
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>
+              Signed in as <strong className="text-foreground">{me.role}</strong>
+            </span>
+            <Button type="button" variant="ghost" size="xs" onClick={signOut}>
+              Change code
+            </Button>
+          </div>
+        )}
+        <DocumentPanel canUpload={me.permissions.includes("upload")} canDelete={me.permissions.includes("delete")} />
       </aside>
 
       <main className="flex min-h-0 flex-1 flex-col">
@@ -148,10 +182,10 @@ export default function Home() {
                   {m.text}
                 </p>
               ) : (
-                <MessageCard key={i} answer={m.answer} onCite={setCited} />
+                <MessageCard key={i} answer={m.answer} activity={m.activity} onCite={setCited} />
               ),
             )}
-            {busy && <p className="animate-pulse text-sm text-muted-foreground">Searching and checking sources…</p>}
+            {busy && <LiveActivity events={activity} />}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div ref={end} />
           </div>

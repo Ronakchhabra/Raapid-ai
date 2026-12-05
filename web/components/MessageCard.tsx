@@ -3,11 +3,13 @@
 import { ChevronDown, ShieldAlert, Wrench } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { PastActivity } from "@/components/Activity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import type { Citation, GroundedAnswer } from "@/lib/types";
+import type { Citation, GroundedAnswer, ProgressEvent } from "@/lib/types";
+import { useReveal } from "@/lib/useReveal";
 
 const STATUS_STYLE: Record<string, string> = {
   answered: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300",
@@ -33,7 +35,14 @@ function linkCitations(text: string): string {
   );
 }
 
-export function MessageCard({ answer, onCite }: { answer: GroundedAnswer; onCite: (citation: Citation) => void }) {
+interface Props {
+  answer: GroundedAnswer;
+  activity: ProgressEvent[];
+  onCite: (citation: Citation) => void;
+}
+
+export function MessageCard({ answer, activity, onCite }: Props) {
+  const [text, complete] = useReveal(answer.answer, true);
   const citation = (id: string) => answer.citations.find((c) => c.id === id);
 
   const chip = (id: string) => {
@@ -91,13 +100,25 @@ export function MessageCard({ answer, onCite }: { answer: GroundedAnswer; onCite
             img: () => null,
           }}
         >
-          {linkCitations(answer.answer)}
+          {linkCitations(text)}
         </ReactMarkdown>
       </div>
 
-      {answer.refusal_reason && <p className="text-sm text-muted-foreground">{answer.refusal_reason}</p>}
+      {complete && answer.refusal_reason && <p className="text-sm text-muted-foreground">{answer.refusal_reason}</p>}
 
-      {answer.images.length > 0 && (
+      {complete && answer.general_answer && (
+        <div role="note" className="space-y-1 rounded-lg border border-amber-400 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950/40">
+          <p className="flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <ShieldAlert className="size-3.5" />
+            Not from your documents: general knowledge from the model, unverified
+          </p>
+          <div className="markdown text-sm leading-6">
+            <ReactMarkdown components={{ a: ({ children }) => <span>{children}</span>, img: () => null }}>{answer.general_answer}</ReactMarkdown>
+          </div>
+        </div>
+      )}
+
+      {complete && answer.images.length > 0 && (
         <div className="flex flex-wrap gap-3">
           {answer.images.map((image) => (
             <a key={image.citation_id} href={image.image_url} target="_blank" rel="noreferrer" title="Open full size">
@@ -109,7 +130,7 @@ export function MessageCard({ answer, onCite }: { answer: GroundedAnswer; onCite
         </div>
       )}
 
-      {answer.suggested_codes.length > 0 && (
+      {complete && answer.suggested_codes.length > 0 && (
         <div className="rounded-lg border border-amber-300 p-3 text-sm dark:border-amber-800">
           <p className="font-medium">Suggested codes (a certified coder must accept them)</p>
           <ul className="mt-1 space-y-1">
@@ -121,6 +142,8 @@ export function MessageCard({ answer, onCite }: { answer: GroundedAnswer; onCite
           </ul>
         </div>
       )}
+
+      <PastActivity events={activity} />
 
       <Collapsible>
         <CollapsibleTrigger asChild>

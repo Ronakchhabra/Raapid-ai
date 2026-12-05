@@ -1,0 +1,130 @@
+{
+  "prompt_version": "v2",
+  "means": {
+    "context_recall": "1.000 (n=11)",
+    "context_precision": "0.816 (n=11)",
+    "answer_relevancy": "0.861 (n=11)",
+    "faithfulness": "0.974 (n=11)",
+    "answer_correctness": "0.818 (n=11)",
+    "factual_correctness": "0.505 (n=11)"
+  },
+  "refusal_accuracy": "3/3",
+  "items": [
+    {
+      "id": "E01",
+      "context_recall": 1.0,
+      "context_precision": 0.556,
+      "answer_relevancy": 0.907,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.728,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": "E02",
+      "context_recall": 1.0,
+      "context_precision": 0.25,
+      "answer_relevancy": 0.79,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.878,
+      "factual_correctness": 0.67
+    },
+    {
+      "id": "E03",
+      "context_recall": 1.0,
+      "context_precision": 1.0,
+      "answer_relevancy": 0.882,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.985,
+      "factual_correctness": 0.8
+    },
+    {
+      "id": "E04",
+      "context_recall": 1.0,
+      "context_precision": 0.37,
+      "answer_relevancy": 0.865,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.772,
+      "factual_correctness": 0.6
+    },
+    {
+      "id": "E05",
+      "context_recall": 1.0,
+      "context_precision": 0.796,
+      "answer_relevancy": 0.862,
+      "faithfulness": 0.909,
+      "answer_correctness": 0.695,
+      "factual_correctness": 0.29
+    },
+    {
+      "id": "E06",
+      "context_recall": 1.0,
+      "context_precision": 1.0,
+      "answer_relevancy": 0.873,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.717,
+      "factual_correctness": 0.5
+    },
+    {
+      "id": "E07",
+      "context_recall": 1.0,
+      "context_precision": 1.0,
+      "answer_relevancy": 0.873,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.817,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": "E08",
+      "context_recall": 1.0,
+      "context_precision": 1.0,
+      "answer_relevancy": 0.866,
+      "faithfulness": 0.8,
+      "answer_correctness": 0.851,
+      "factual_correctness": 0.89
+    },
+    {
+      "id": "E11",
+      "context_recall": 1.0,
+      "context_precision": 1.0,
+      "answer_relevancy": 0.919,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.596,
+      "factual_correctness": 0.8
+    },
+    {
+      "id": "E12",
+      "context_recall": 1.0,
+      "context_precision": 1.0,
+      "answer_relevancy": 0.906,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.969,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": "E13",
+      "context_recall": 1.0,
+      "context_precision": 1.0,
+      "answer_relevancy": 0.733,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.994,
+      "factual_correctness": 1.0
+    }
+  ],
+  "refusals": [
+    {
+      "id": "E09",
+      "status": "refused",
+      "correct": true
+    },
+    {
+      "id": "E10",
+      "status": "refused",
+      "correct": true
+    },
+    {
+      "id": "E14",
+      "status": "refused",
+      "correct": true
+    }
+  ]
+}

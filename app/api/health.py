@@ -51,4 +51,5 @@ def health(request: Request) -> HealthResponse:
         qdrant=qdrant_status,
         docs=docs,
         chunks=chunks,
+        read_only=settings.read_only,
     )

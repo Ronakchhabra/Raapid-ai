@@ -1,9 +1,8 @@
 # Project knowledge: RAAPID Grounded Clinical RAG
 
-> **Verification status, read first.** All phases are built. 114 offline tests, lint, the web build and a browser
-> run of the UI pass, using **scripted stand-ins for Gemini**. **Nothing has been run against the real Gemini API**:
-> model IDs, OCR, captions, embeddings, answer quality, evaluation scores, live latency and cost are unverified.
-> Section 12 says how to run them.
+> **Verification status, read first.** Run against the real Gemini API on 2026-12-05: 141 offline tests and 6 live
+> tests pass and the 14-question synthetic evaluation passes in full (section 12). Not done: the video, a Cloud Run
+> deployment, any load test, and any review of answers by a human coder.
 
 All names, MRNs, clinics, payers, policies and risk coefficients in this repository are invented.
 
@@ -52,6 +51,7 @@ The sample documents are ingested automatically on the first start with a key. F
 | `lint` | `uv run ruff check app tests scripts evals` ; `npm --prefix web run lint` |
 | `eval` / `ragas` / `geval` / `ablation` | `uv run python evals/run_deterministic.py` (`run_ragas.py`, `run_geval.py`, `run_ablation.py`) |
 | `demo` | `uv run python scripts/demo_run.py` |
+| `share` | `uv run python scripts/share.py` (temporary public link, see `docs/DEPLOY.md`) |
 | `purge` | `uv run python scripts/purge.py` |
 | `pdfs` / `package` | `uv run python scripts/export_pdfs.py` / `uv run python scripts/package.py` |
 
@@ -82,6 +82,8 @@ either a `GroundedAnswer` or an `interrupt` (PHI review), which `POST /api/chat/
 | `GET /api/media/{doc_id}/{file}` | Extracted images (strict name patterns) |
 | `POST /api/session`, `DELETE /api/session/{id}`, `POST /api/session/{id}/end` | Session lifecycle (`end` is for `sendBeacon`) |
 | `POST /api/chat`, `POST /api/chat/resume`, `POST /api/query` | Answers |
+| `POST /api/chat/stream`, `POST /api/chat/resume/stream` | Same, as NDJSON: `step` and `thought` lines, then one `result` or `error` |
+| `GET /api/me` | The caller's role and permissions |
 
 ## 4. Ingestion
 
@@ -132,14 +134,15 @@ chart") would need a map-reduce pass, which is not built.
 - **Sparse:** FastEmbed `Qdrant/bm25`, local, with Qdrant's IDF modifier. Top 30. Catches exact codes, MRNs, drug names.
 - **Fusion:** Reciprocal Rank Fusion, `score(d) = sum over rankings of 1 / (60 + rank(d))`. It needs no score
   calibration between the two searches.
-- **Rerank:** `BAAI/bge-reranker-base` cross-encoder on the top 20; its logits pass through a sigmoid to 0-1.
+- **Rerank:** `BAAI/bge-reranker-base` cross-encoder on the top 10 (20 until measured: 5.5 s a search against 2.4 s at 8, same hit@6); its logits pass through a sigmoid to 0-1.
 - **Threshold and budget:** drop scores below `RERANK_MIN_SCORE=0.05`; keep at most 6 within 6,000 tokens.
 - **Modes** `dense`, `sparse`, `hybrid`, `hybrid_rerank` can be chosen per request, which powers the ablation.
 
-**Threshold calibration is not done.** An offline probe (real BM25 and reranker, stand-in dense vectors) gave top
-scores of 0.999 (CGM), 0.610 (BNP), 0.888 (insulin pump, should be refused or partial) and 0.179 (metformin, should
-be refused). No single threshold separates these, so near-miss refusal rests on the answer prompt; confirm it with
-`make eval` before changing the value.
+**Ablation (live).** MRR: dense 0.955, sparse 0.886, hybrid 1.000, hybrid + rerank 0.864. On this small corpus the
+reranker did not help; section 12 and the evaluation report say what to test before removing it.
+
+**Threshold calibration is not done.** An offline probe gave top scores of 0.888 for the insulin pump near miss and
+0.179 for metformin, both above 0.05, so those refusals rest on the answer prompt. Both were refused live.
 
 ## 7. Agent graph
 
@@ -147,9 +150,9 @@ be refused). No single threshold separates these, so near-miss refusal rests on 
 |---|---|---|
 | `phi_guard` | Presidio on the question; applies the policy; may `interrupt` | end if cancelled, else `contextualize` |
 | `contextualize` | Rewrites a follow-up as a standalone question (light model) | `agent` |
-| `agent` | Gemini with tools bound; first step forced to `search_documents` | `tools` or `grade` |
+| `agent` | Gemini with tools bound; first step forced to `search_documents`; a required tool is forced if skipped | `tools` or `grade` |
 | `tools` | LangGraph `ToolNode` | `collect` |
-| `collect` | Labels chunks C1, C2...; records every tool call; wraps results as data | `agent` (under 4 steps) or `grade` |
+| `collect` | Labels chunks C1, C2...; records every tool call; wraps results as data | `agent` (under 6 steps) or `grade` |
 | `grade` | Any evidence? | `generate`, or `rewrite`, or `refuse` |
 | `rewrite` | One reworded search | `agent` |
 | `generate` | `LLMDraft` with `json_schema` mode | `validate` |
@@ -157,6 +160,7 @@ be refused). No single threshold separates these, so near-miss refusal rests on 
 | `repair` | Resends with the previous reply and the errors | `validate` |
 | `finalize` | Server builds citations, images, codes, confidence, review flags | end |
 | `refuse` | Fixed refusal with `missing_information`; no generation | end |
+| `general` | Only with `GENERAL_FALLBACK=true`, after a refusal: unverified general knowledge in `general_answer` | end |
 
 **Tools** (real functions bound to the model):
 
@@ -169,6 +173,14 @@ be refused). No single threshold separates these, so near-miss refusal rests on 
 
 Every tool has a timeout and returns a structured error instead of raising. `MOCK_TOOL_TIMEOUT` and
 `MOCK_TOOL_FAILURE_RATE` demonstrate the failure paths.
+
+**Required tools.** Eligibility questions must use `check_coverage_criteria`, and questions asking to combine two or
+more codes must use `risk_score_calculator`. A prompt rule alone failed in the first live run, so the server forces
+the call when the model is about to stop or on its last step.
+
+**Live view.** Graph nodes and tools emit step messages and a model callback forwards Gemini's thought summaries.
+The answer is sent only after verification, so no unchecked claim is shown as an answer. Thoughts are unverified,
+labelled so, never logged, and can be turned off with `SHOW_THINKING=false`.
 
 **Interrupt and resume.** `interrupt()` pauses the graph in an in-memory checkpoint keyed by session and turn.
 Resume applies the decision once; an unknown value cancels; a new message discards an unanswered review; checkpoints
@@ -252,6 +264,19 @@ and names next to a clinical cue. Logs are JSON with a trace ID and drop message
 `LOG_CONTENT=true`; PHI values are never logged and only entity types are stored with chunks. Sessions are in memory.
 `make purge` deletes uploaded files, vectors, media and caches.
 
+**Role-based access** ([app/api/access.py](app/api/access.py)): `ACCESS_CODE` grants viewer (ask), `EDITOR_CODE`
+editor (also upload), `ADMIN_CODE` admin (also delete). With none set, local use is admin. The server enforces it,
+allowed document changes are logged with the role, `RATE_LIMIT_PER_HOUR` caps questions and `READ_ONLY` removes
+changes from everyone. These are shared codes: no per-person identity, revocation or audit of who. Production needs SSO.
+
+**General knowledge after a refusal** (`GENERAL_FALLBACK`, off by default): requested by the project owner. The
+status stays `refused`; the text goes in `general_answer`, has no citations, is flagged for review, is shown in a
+separate warning box and is not remembered. Nothing verifies it, which departs from the assignment's strict
+grounding, so keep it off for evaluation and any real use.
+
+**What a reviewer cannot do yet:** there are no accept or reject buttons and no review queue; review reasons and
+suggested codes are flags only. Uploads do not pause for PHI approval.
+
 **Two honest gaps**
 
 - **The PHI paradox:** OCR and captioning send page images to Gemini before any local detection can run.
@@ -284,7 +309,8 @@ marked in the prompt as not being evidence.
 | Qdrant folder locked | Clear start-up error naming the cause | not automated |
 | Unexpected server error | Opaque 500 with a trace ID | `app/main.py` |
 | Restart during ingestion | Job marked failed with advice to re-upload | `app/ingestion/pipeline.py` |
-| Prompt injection | Prompts treat documents as data; golden item E14 | needs a live run |
+| Network or DNS failure | Retried like 429 and 5xx, then 503 | `tests/test_gemini.py` |
+| Prompt injection | Prompts treat documents as data; golden item E14 | live evaluation |
 
 ## 12. Evaluation
 
@@ -299,17 +325,27 @@ Details, method and the results table: [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md
 - **`make ablation`:** dense vs sparse vs hybrid vs hybrid+rerank.
 - **v1 vs v2:** [docs/PROMPTS.md](docs/PROMPTS.md).
 
-| Measured | Result |
+| Run (2026-12-05, 14 synthetic questions) | Result |
 |---|---|
-| Offline tests | 114 passed |
-| Browser run of the UI (scripted model): cited answer, citation drawer, PHI dialog, redaction, new session | passed, no browser errors |
-| Golden set, RAGAS, G-Eval, ablation, v1 vs v2 | **not yet run: needs the key** |
+| Offline tests | 141 passed |
+| Live tests | 6 of 6 passed |
+| Deterministic gate, prompt v2 | **core 10/10, all 14/14** (first live run, before fixes: 8/10 and 12/14) |
+| Deterministic gate, prompt v1 | core 10/10, all 14/14 |
+| Retrieval, hybrid + rerank (default) | hit@6 0.909, MRR 0.864 |
+| RAGAS: context recall / precision | 1.000 / 0.816 |
+| RAGAS: faithfulness / answer relevancy | 0.974 / 0.861 |
+| RAGAS: answer / factual correctness; refusal accuracy | 0.818 / 0.505; 3/3 |
+| G-Eval audit readiness | mean 1.000, 14/14 at or above 0.7 |
+| Latency per question, p50 / p95 (v2) | 19.5 s / 41.7 s on a 12-core laptop CPU |
+| Tokens and estimated cost per question (v2) | 9,941 in, 1,422 out; about $0.013 |
+
+The G-Eval ceiling was checked with corrupted answers (0.0 to 0.33). The set is small and synthetic.
 
 ## 13. Cost, latency and scale
 
 - **Measured:** every response carries tokens, per-node latency, repair count and, when `PRICE_*` are set in `.env`,
-  estimated cost. Live values are not yet measured. The local reranker takes 6-12 s per query on this CPU, and the
-  models are warmed at start-up.
+  estimated cost. Live, per question (v2): p50 19.5 s, p95 41.7 s, 9,941 tokens in, 1,422 out, about $0.013. Reranking and several
+  sequential model calls dominate; the models are warmed at start-up. The process used about 1.8 GB of memory.
 - **Calls per question:** typically two agent steps and one generation on the chat model, plus an embedding per search;
   follow-ups add a light-model rewrite; repairs add calls.
 - **Projection:** for 50,000 summaries a month at 2,000 input and 400 output tokens with one call each, list price on
@@ -323,14 +359,15 @@ Details, method and the results table: [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md
 
 | Limitation | Next step |
 |---|---|
-| Never run against the real API | Run `check-models`, `test-live`, `eval`, `ragas`, `geval`, `demo`; calibrate the threshold |
+| Evaluated on 14 synthetic questions only | A larger, harder set with coder-labelled answers |
+| The reranker lowered MRR in the ablation and costs most latency and memory | Evaluate answers in `hybrid` mode; drop it if they hold |
 | Uncited sentences in the answer text are not verified | Return the answer as cited sentences; entailment check |
 | A matching quote does not prove it supports the claim | Entailment judge before display |
 | PHI in retrieved text reaches the model; OCR sends images first | De-identify context; local OCR or BAA endpoint |
 | The small NER model misses some names | A clinical de-identification model |
-| CPU reranking is slow | GPU, smaller reranker, or fewer candidates (measure with the ablation) |
+| Complex questions take about 40 s | Fewer agent steps, no or smaller reranker, GPU |
 | Confidence is heuristic | Calibrate against reviewer decisions |
-| One worker, in-memory sessions and checkpoints, no authentication | Qdrant server, shared session store, SSO |
+| One worker, in-memory sessions and checkpoints, shared role codes | Qdrant server, shared session store, SSO |
 | Mock reference tables | Licensed code sets and real policy rules |
 
 ## 15. Productionising inside RAAPID
@@ -343,8 +380,7 @@ become the labelled set; a shadow pilot before any suggestion affects a submissi
 
 ## 16. Assignment coverage
 
-Checked against the RAAPID take-home assignment PDF. **Built** = implemented and tested offline. **Pending** = needs
-the API key or a person.
+Checked against the RAAPID take-home assignment PDF. **Built** = implemented and tested. **Pending** = needs a person.
 
 ### Task 1
 
@@ -355,20 +391,20 @@ the API key or a person.
 | Answer strictly from context, inline citations | [answer.py](app/agent/nodes/answer.py), [validate.py](app/agent/validate.py) | Built (limit in section 14) |
 | At least one real tool call in the loop | [app/tools/](app/tools/), [gather.py](app/agent/nodes/gather.py) | Built (4 tools) |
 | Schema-enforced, validated JSON | [answer.py](app/schemas/answer.py) | Built |
-| Demonstrably restricted to the corpus | Forced search, verifier, refusal without generation | Built; E14 needs live run |
+| Demonstrably restricted to the corpus | Forced search, verifier, refusal without generation | Built; E14 passed live |
 | Chunking with reasoning; documents over context limits | Section 5, [chunking.py](app/ingestion/chunking.py) | Built |
 | Validation with retry or repair | `validate` / `repair` nodes | Built |
-| Prompt v1 to v2 with explanation | [docs/PROMPTS.md](docs/PROMPTS.md) | Built; measured delta pending |
+| Prompt v1 to v2 with explanation | [docs/PROMPTS.md](docs/PROMPTS.md) | Built; measured: both 14/14, v2 stricter on E14 |
 | At least two failure modes handled | Section 11 | Built |
-| 5-10 query eval set, scored, runnable | [golden_set.json](evals/golden_set.json), [run_deterministic.py](evals/run_deterministic.py) | Built; **result pending** |
+| 5-10 query eval set, scored, runnable | [golden_set.json](evals/golden_set.json), [run_deterministic.py](evals/run_deterministic.py) | Built; **core 10/10, all 14/14** |
 | Refuses or flags unsupported answers | `refused`, `partial`, `needs_review` | Built |
 | Confidence / missing-information signal | `confidence`, `missing_information`, `needs_human_review` | Built |
 | Where a human stays in the loop, and why | Section 9 | Written |
 | PHI/PII handling for real data | Section 9 | Written; local guard built |
 | Synthetic data only | `sample_docs/`, [generate_samples.py](scripts/generate_samples.py) | Done |
 | Prompt versions and reasoning logic | [docs/PROMPTS.md](docs/PROMPTS.md), section 7 | Done |
-| Live end-to-end run including refusal | [demo_run.py](scripts/demo_run.py) | **Pending (key)** |
-| Token cost, latency, scale note | Section 13, architecture note | Written; live figures pending |
+| Live end-to-end run including refusal | [demo_run.py](scripts/demo_run.py) | Done: [docs/DEMO_TRANSCRIPT.md](docs/DEMO_TRANSCRIPT.md) |
+| Token cost, latency, scale note | Section 13, architecture note | Written, with live figures |
 | 5-10 minute video or live demo | [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) | **Pending (to be recorded)** |
 | Code repository | this repository, `make package` | Done |
 | 1-2 page note | [docs/ARCHITECTURE_NOTE.md](docs/ARCHITECTURE_NOTE.md) and PDF | Done (2 pages) |
@@ -377,11 +413,11 @@ the API key or a person.
 
 | Question | Where | Status |
 |---|---|---|
-| Debug it; RAG vs long context vs fine-tuning; cost and latency; failure-mode audit; evaluation approach; deployment call | [docs/TASK2_ANSWERS.md](docs/TASK2_ANSWERS.md) and PDF | Written (2 pages); latency is an assumption until measured |
+| Debug it; RAG vs long context vs fine-tuning; cost and latency; failure-mode audit; evaluation approach; deployment call | [docs/TASK2_ANSWERS.md](docs/TASK2_ANSWERS.md) and PDF | Written (2 pages); latency for the hypothetical summary workflow is a stated assumption |
 
 ### Submission
 
-Code and architecture note: ready. Task 2 answers: ready. Video link: pending. Eval results: pending.
+Code, architecture note, Task 2 answers and evaluation results: ready. Video link: pending.
 
 ## 17. Tech choices, with what was rejected
 
@@ -435,15 +471,15 @@ Code and architecture note: ready. Task 2 answers: ready. Video link: pending. E
 | P0 Scaffold | Config, JSON logging, health endpoint, Gemini gateway, 7 synthetic documents, 14-item golden set | Fix the contract and the definition of "correct" before building |
 | P1 Ingestion and retrieval | Loaders, chunking, Qdrant store, RRF, reranker | Evidence quality limits everything downstream |
 | P2 Agent | Graph, four tools, structured output, verifier, repair, refusal, confidence, `/api/query` | The core assignment |
-| P3 Deterministic evaluation | Golden-set runner and checks | A pass/fail gate; **its live pass is still pending** |
+| P3 Deterministic evaluation | Golden-set runner and checks | A pass/fail gate; passed live after the fixes below |
 | P4 Multimodal | OCR, captions, XLSX, PPTX | Matches the real document mix |
 | P5 PHI and sessions | Presidio guard with interrupt/resume, memory, chat API | Human in the loop and follow-ups |
 | P6 UI | Next.js app on shadcn/ui: uploads, status, cited chat, drawer, images, PHI dialog | A reviewer can check evidence |
 | P7 Evaluation | RAGAS, ablation, custom G-Eval, live tests | Measure more than pass/fail |
 | P8 Delivery | Documents, PDFs, demo and packaging scripts | Submission |
 
-P1 to P5 were committed together, so the history has fewer commits than phases, and no `v-core` tag was made
-because the core evaluation has not passed live.
+P1 to P5 were committed together, so the history has fewer commits than phases, and no `v-core` tag was made:
+the core evaluation first passed live after all phases were built.
 
 **Problems found and fixed**
 
@@ -461,19 +497,30 @@ because the core evaluation has not passed live.
 | `[C7-C9]` style markers escaped validation | Unreadable markers are now errors, with tests |
 | UI crashed on the first question in current Edge/Chrome (`scrollIntoView` returns a promise) | Effect body braced; verified in the browser |
 
+| First live run: two required tools skipped | Six steps and server-forced tools |
+| Parallel searches: "client has been closed" | One Gemini client behind a lock |
+| Network outage shown as an internal error | Retried and reported as 503 |
+| Search slow | Rerank 10 candidates instead of 20 |
+| Users saw only "searching" for up to a minute | Live steps and reasoning stream; verified answer types in |
+| RAGAS relevancy errors and empty factual correctness | Runner fixed and re-run |
+
+**Added on request after the first live run:** streaming view, role-based access, general-knowledge fallback,
+tunnel sharing (`scripts/share.py`, tested) and Cloud Run files (`Dockerfile`, `docs/DEPLOY.md`, not yet run).
+
 ## 21. File reference
 
 | Path | Contents |
 |---|---|
 | `app/main.py`, `services.py`, `config.py`, `logging.py`, `cli.py` | App factory, object wiring, settings, PHI-safe logs, CLI |
 | `app/llm/gemini.py` | Only path to Gemini: retries, concurrency, tokens, cost |
-| `app/api/` | `health`, `documents`, `query`, `chat`, shared dependencies |
+| `app/api/` | `health`, `me`, `documents`, `query`, `chat`, shared dependencies; `access` holds roles and the question limit; `stream` sends live steps, then the verified result |
+| `app/llm/progress.py` | Pipeline steps and model thought summaries for the live view (never logged) |
 | `app/schemas/` | Answer, API and ingestion contracts |
 | `app/ingestion/loaders/` | One loader per format, type sniffing and upload limits |
 | `app/ingestion/` (`elements`, `ocr`, `images`, `vision`, `chunking`, `pipeline`) | Element model, OCR, captions, cache, chunking, job pipeline |
 | `app/indexing/` | Embedders and the Qdrant store |
 | `app/retrieval/` | RRF, reranker, hybrid retriever |
-| `app/agent/` (`graph`, `state`, `deps`, `validate`, `confidence`, `nodes/`) | The graph, verifier, scoring, nodes |
+| `app/agent/` (`graph`, `state`, `deps`, `validate`, `confidence`, `nodes/`) | The graph, verifier, scoring, nodes (`general` is the optional fallback) |
 | `app/tools/` | Tool wrapper, four tools, mock data |
 | `app/guardrails/phi.py` | PHI detection and redaction |
 | `app/memory/session_store.py` | Sessions, window, summary, expiry |
@@ -481,9 +528,10 @@ because the core evaluation has not passed live.
 | `evals/` | Golden set, shared checks, deterministic, RAGAS, G-Eval and ablation runners |
 | `tests/` | Offline tests with fakes; `test_live.py` for the real API |
 | `scripts/` | Samples, model check and warm-up, web setup, dev launcher, purge, demo, PDF export, packaging |
-| `web/app`, `web/components`, `web/lib` | Page and theme; message card, dialogs, document panel; API client and session. `components/ui` is generated by shadcn |
+| `web/app`, `web/components`, `web/lib` | Page and theme; message card, dialogs, document panel; API client and session; `Activity.tsx` shows the live steps and reasoning, `useReveal.ts` types out the verified answer. `components/ui` is generated by shadcn |
 | `docs/` | Architecture note, Task 2, prompts, evaluation report, demo transcript, video script, PDFs |
 | `sample_docs/` | 7 synthetic documents: CHF/COPD discharge (with scanned page), handwritten note, coding guideline, diabetes/CKD note, CGM policy, lab workbook, training deck |
+| `Dockerfile`, `.dockerignore`, `.gcloudignore`, `deploy/` | Container build and deployment settings; `scripts/prepare_deploy.py` and `share.py` |
 | `project.md`, `CLAUDE.md`, `PROGRESS.md`, `README.md` | Specification, working rules, checklist, entry point |
 
 ## 22. Differences from the specification
@@ -497,7 +545,7 @@ because the core evaluation has not passed live.
 | `/api/query` turns `review` into automatic redaction | A stateless call cannot pause |
 | DOB needs a birth cue; labelled MRN needs a digit; cued-name recognisers | Fewer false positives and misses |
 | Graph nodes grouped in three files; added `services.py`, `agent/deps.py`, `ingestion/vision.py`, `tools/base.py`, `schemas/ingestion.py` | Less boilerplate, clearer wiring |
-| shadcn/ui used | Requested by the project owner |
+| shadcn/ui, streaming view, roles, general-knowledge fallback, public sharing | Requested by the project owner |
 | Added `run_geval.py`, `test_validate.py`, `test_geval.py`, `test_package.py` | Requested metric; regressions covered |
 
 **Build machine note.** Windows 11 with a nearly full system drive: the virtualenv, caches, data and a portable

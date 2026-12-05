@@ -12,20 +12,30 @@ from langgraph.prebuilt import ToolNode
 from langgraph.types import Command
 
 from app.agent.deps import AgentDeps
-from app.agent.nodes import answer, gather, guard
+from app.agent.nodes import answer, gather, general, guard
 from app.agent.state import AgentState
-from app.llm import gemini
+from app.llm import gemini, progress
 from app.logging import trace_id_var
 from app.retrieval.retriever import RetrievalMode
 from app.schemas.answer import GroundedAnswer, Meta
 from app.tools import build_tools
 
 RECURSION_LIMIT = 60
+# What the user is told when a step starts. Steps that finish instantly are not announced.
+STEP_LABELS = {
+    "phi_guard": "Checking the question for personal data",
+    "agent": "Deciding what to look up",
+    "rewrite": "Nothing relevant found, rephrasing the search",
+    "generate": "Writing an answer from the retrieved sources",
+    "validate": "Checking every citation and quote",
+    "repair": "The check failed, correcting the answer",
+}
 
 
 def _timed(name: str, node):
     async def run(state: AgentState) -> dict:
         started = time.perf_counter()
+        progress.emit("step", STEP_LABELS.get(name, ""))
         update = node(state)
         if inspect.isawaitable(update):
             update = await update
@@ -57,6 +67,7 @@ def build_graph(deps: AgentDeps, checkpointer: InMemorySaver, mode: RetrievalMod
         "repair": answer.make_repair(deps),
         "finalize": answer.finalize,
         "refuse": answer.refuse,
+        "general": general.make_general(deps),
     }
     for name, node in nodes.items():
         graph.add_node(name, _timed(name, node))
@@ -75,8 +86,13 @@ def build_graph(deps: AgentDeps, checkpointer: InMemorySaver, mode: RetrievalMod
     graph.add_edge("generate", "validate")
     graph.add_conditional_edges("validate", answer.make_after_validate(deps), ["repair", "finalize"])
     graph.add_edge("repair", "validate")
-    graph.add_edge("finalize", END)
-    graph.add_edge("refuse", END)
+
+    def after_result(state: AgentState) -> str:
+        return "general" if general.wanted(deps, state) else END
+
+    graph.add_conditional_edges("finalize", after_result, ["general", END])
+    graph.add_conditional_edges("refuse", after_result, ["general", END])
+    graph.add_edge("general", END)
     return graph.compile(checkpointer=checkpointer)
 
 

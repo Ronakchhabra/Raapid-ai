@@ -36,15 +36,25 @@ class GeminiDenseEmbedder:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._client = None
+        self._lock = threading.Lock()
+
+    @property
+    def client(self):
+        # Parallel searches run in threads. A second client would replace the first, which closes its
+        # connection when it is garbage collected, while another thread may still be using it.
+        with self._lock:
+            if self._client is None:
+                self._client = gemini.genai_client(self.settings)
+        return self._client
 
     def _embed(self, texts: list[str], task_type: str) -> list[list[float]]:
-        self._client = self._client or gemini.genai_client(self.settings)
+        client = self.client
         config = types.EmbedContentConfig(task_type=task_type, output_dimensionality=self.settings.embed_dim)
         vectors: list[list[float]] = []
         for start in range(0, len(texts), EMBED_BATCH_SIZE):
             batch = texts[start : start + EMBED_BATCH_SIZE]
             response = gemini.call(
-                lambda batch=batch: self._client.models.embed_content(
+                lambda batch=batch: client.models.embed_content(
                     model=self.settings.gemini_embed_model, contents=batch, config=config
                 )
             )

@@ -12,6 +12,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel
 
 from app.config import Settings
+from app.llm import progress
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,8 @@ def make_tool(
     async def run(**kwargs) -> tuple[str, dict]:
         started = time.perf_counter()
         chunks: list = []
+        query = kwargs.get("query")
+        progress.emit("step", f"Searching the documents: {query}" if query else f"Running {name}")
         try:
             data, summary, chunks = await asyncio.wait_for(asyncio.to_thread(body, **kwargs), limit)
             status, payload = "ok", {"status": "ok", **data}
@@ -56,6 +59,7 @@ def make_tool(
             "latency_ms": round((time.perf_counter() - started) * 1000, 1),
             "result_summary": summary,
         }
+        progress.emit("step", f"{name}: {summary}")
         artifact = {"record": record, "data": payload, "chunks": [c.model_dump() for c in chunks]}
         return json.dumps(payload), artifact
 

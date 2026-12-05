@@ -18,7 +18,7 @@ const PILL: Record<string, string> = {
 };
 const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
 
-export function DocumentPanel() {
+export function DocumentPanel({ canUpload, canDelete }: { canUpload: boolean; canDelete: boolean }) {
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0); // bumped to refresh at once
@@ -70,12 +70,16 @@ export function DocumentPanel() {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
+      {!canUpload ? (
+        <p className="text-xs text-muted-foreground">You can ask questions. Uploading needs an editor or admin code.</p>
+      ) : (
       <div {...getRootProps()} className={`cursor-pointer rounded-xl border-2 border-dashed p-4 text-center text-sm ${isDragActive ? "border-primary bg-primary/10" : "border-border"}`}>
         <input {...getInputProps({ accept: ".pdf,.docx,.xlsx,.pptx,.txt,.md" })} />
         <Upload className="mx-auto mb-1 size-5 text-primary" />
         Drop files or click to upload
         <p className="text-xs text-muted-foreground">PDF, DOCX, XLSX, PPTX, TXT, MD</p>
       </div>
+      )}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         {documents.map((doc) => (
@@ -84,9 +88,11 @@ export function DocumentPanel() {
               <CardContent className="space-y-1 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <span className="font-medium break-all">{doc.name}</span>
-                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Delete ${doc.name}`} onClick={() => remove(doc.doc_id)}>
-                    <Trash2 />
-                  </Button>
+                  {canDelete && (
+                    <Button type="button" variant="ghost" size="icon-xs" aria-label={`Delete ${doc.name}`} onClick={() => remove(doc.doc_id)}>
+                      <Trash2 />
+                    </Button>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="secondary" className={PILL[doc.status] ?? "animate-pulse"}>

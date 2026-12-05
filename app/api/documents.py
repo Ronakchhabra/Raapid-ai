@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import re
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 
-from app.api.deps import AnyServices, GeminiServices
+from app.api.access import Permission
+from app.api.deps import AnyServices, GeminiServices, require
 from app.ingestion.loaders import IngestionError
 from app.schemas.api import UploadResult
 from app.schemas.ingestion import DocumentRecord, JobStatus
@@ -16,7 +17,12 @@ router = APIRouter(prefix="/api", tags=["documents"])
 MAX_FILES = 20
 
 
-@router.post("/documents", status_code=202, response_model=list[UploadResult])
+@router.post(
+    "/documents",
+    status_code=202,
+    response_model=list[UploadResult],
+    dependencies=[Depends(require(Permission.UPLOAD))],
+)
 def upload(files: list[UploadFile], background: BackgroundTasks, services: GeminiServices) -> list[UploadResult]:
     if len(files) > MAX_FILES:
         raise HTTPException(413, f"Upload at most {MAX_FILES} files at once.")
@@ -51,7 +57,7 @@ def get_document(doc_id: str, services: AnyServices) -> DocumentRecord:
     raise HTTPException(404, "No such document.")
 
 
-@router.delete("/documents/{doc_id}", status_code=204)
+@router.delete("/documents/{doc_id}", status_code=204, dependencies=[Depends(require(Permission.DELETE))])
 def delete_document(doc_id: str, services: AnyServices) -> Response:
     if not services.pipeline.delete(doc_id):
         raise HTTPException(404, "No such document.")
