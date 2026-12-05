@@ -1,7 +1,7 @@
 # Project knowledge: RAAPID Grounded Clinical RAG
 
 > **Verification status, read first.** Run against the real Gemini API on 2026-12-05: 141 offline tests and 6 live
-> tests pass and the 14-question synthetic evaluation passes in full (section 12). Not done: the video, a Cloud Run
+> tests pass and the 14-question synthetic evaluation passes in full (section 12). Not done: the video, a cloud
 > deployment, any load test, and any review of answers by a human coder.
 
 All names, MRNs, clinics, payers, policies and risk coefficients in this repository are invented.
@@ -51,7 +51,7 @@ The sample documents are ingested automatically on the first start with a key. F
 | `lint` | `uv run ruff check app tests scripts evals` ; `npm --prefix web run lint` |
 | `eval` / `ragas` / `geval` / `ablation` | `uv run python evals/run_deterministic.py` (`run_ragas.py`, `run_geval.py`, `run_ablation.py`) |
 | `demo` | `uv run python scripts/demo_run.py` |
-| `share` | `uv run python scripts/share.py` (temporary public link, see `docs/DEPLOY.md`) |
+| `share` | `uv run python scripts/share.py` (temporary public link, see `README.md`) |
 | `purge` | `uv run python scripts/purge.py` |
 | `pdfs` / `package` | `uv run python scripts/export_pdfs.py` / `uv run python scripts/package.py` |
 
@@ -92,6 +92,7 @@ either a `GroundedAnswer` or an `interrupt` (PHI review), which `POST /api/chat/
 | PDF | Text with headings (by font size), tables, figures; repeated headers and footers removed |
 | DOCX | Headings, paragraphs, tables, inline images |
 | XLSX | Each sheet; tables in groups of 25 rows; images; native charts described from the chart XML |
+| CSV | UTF-8, delimiter detected; header-detected table in row groups |
 | PPTX | Per slide: title, text, tables, pictures, speaker notes |
 | TXT, MD | Text |
 
@@ -105,6 +106,32 @@ either a `GroundedAnswer` or an `interrupt` (PHI review), which `POST /api/chat/
 - **Safety:** type is detected from bytes, not extension; 25 MB, 60 pages or slides, 20 files per request; Office
   archives expanding beyond 300 MB are rejected; file names are sanitised.
 - **Failures:** a failed page or image becomes a warning and the document is `ready_with_warnings`.
+
+### Spreadsheets as SQL (text-to-SQL)
+
+Every ingested XLSX or CSV is also loaded into SQLite (`data/tables.db`): one table per header-detected block, typed
+columns, and a catalog. Deleting the document drops its tables; workbooks ingested earlier are loaded at start-up.
+Questions that count, add, average, filter or rank rows go to the `query_tables` MCP tool, a small LangGraph of its
+own ([app/tables/agents.py](app/tables/agents.py)):
+
+| Step | What it is | Skill |
+|---|---|---|
+| Planner | Model agent: which tables, which steps; says when the tables cannot answer | `sql-planner` |
+| Generator | Model agent: one SQLite `SELECT` | `sql-generator` |
+| Executor | **Plain code**, read-only | none |
+| Error fixer | Model agent: repairs the query from the database error, at most 2 times | `sql-fixer` |
+| Answer | Model agent: states what the rows say | `sql-answer` |
+
+The returned rows, with the SQL that produced them, become a labelled passage. The final answer cites them like any
+document, and the same verifier checks its quotes against the rows, not against a model's retelling.
+
+**Safety of generated SQL** ([app/tables/store.py](app/tables/store.py)): read-only connection; a SQLite authorizer
+that allows only reading the uploaded tables (no writes, `ATTACH`, `PRAGMA`, catalog or recursive queries); one
+statement; 5 s execution limit; 50 rows. Safety is enforced by SQLite, not by the prompt.
+
+**Limits.** Header detection assumes the first row of a block is the header. A query can run and still be the wrong
+query; the SQL is shown in the citation so a reviewer can check it. Column names, sample values and result rows are
+sent to Gemini, like retrieved text.
 
 ## 5. Chunking strategy
 
@@ -168,6 +195,7 @@ reranker did not help; section 12 and the evaluation report say what to test bef
 |---|---|---|
 | `search_documents(query, modality?, doc_name?)` | Hybrid retrieval; own 60 s timeout | model; first step forced |
 | `icd10_lookup(query)` | Code, prefix or fuzzy term over a 40-code mock table | model; forced if required |
+| `query_tables(question)` | Text-to-SQL over uploaded spreadsheets (section 4); offered once one is loaded | model; forced for spreadsheet counts and averages |
 | `risk_score_calculator(codes)` | Combines mock coefficients; one per risk group | model; forced if required |
 | `check_coverage_criteria(policy_id, facts)` | met / not_met / insufficient_information for the mock CGM policy | model; forced if required |
 | `general_knowledge(query)` | Unverified background; registered only with `GENERAL_FALLBACK=true` | server only, after a refusal |
@@ -204,6 +232,7 @@ technique, allowed tools) followed by the instructions, loaded by [app/skills/__
 | `judge-audit-readiness` | G-Eval metric | Role, fixed **chain-of-thought** evaluation steps |
 | `transcribe-page`, `describe-figure` | Ingestion | Rules and structured output |
 | `summarize-memory` | Session memory | Instruction with a length budget |
+| `sql-planner`, `sql-generator`, `sql-fixer`, `sql-answer` | Text-to-SQL agents | Plan-then-execute, few-shot, self-correction from database errors |
 | `answer-v1`, `answer-v2` | Comparison only | Zero-shot baseline; rules without examples |
 
 **Why not full ReWOO.** ReWOO plans every tool call before seeing any result. Here the coverage check needs patient
@@ -425,7 +454,7 @@ Checked against the RAAPID take-home assignment PDF. **Built** = implemented and
 | Ingest 5-10 mock documents | 7 files in `sample_docs/`, [pipeline.py](app/ingestion/pipeline.py) | Built |
 | Retrieve only relevant chunks | [retriever.py](app/retrieval/retriever.py) | Built |
 | Answer strictly from context, inline citations | [answer.py](app/agent/nodes/answer.py), [validate.py](app/agent/validate.py) | Built (limit in section 14) |
-| At least one real tool call in the loop | [MCP server](app/tools/server.py), [gather.py](app/agent/nodes/gather.py) | Built (4 model tools over MCP, 1 server-only fallback) |
+| At least one real tool call in the loop | [MCP server](app/tools/server.py), [gather.py](app/agent/nodes/gather.py) | Built (5 model tools over MCP, 1 server-only fallback) |
 | Schema-enforced, validated JSON | [answer.py](app/schemas/answer.py) | Built |
 | Demonstrably restricted to the corpus | Forced search, verifier, refusal without generation | Built; E14 passed live |
 | Chunking with reasoning; documents over context limits | Section 5, [chunking.py](app/ingestion/chunking.py) | Built |
@@ -541,11 +570,17 @@ the core evaluation first passed live after all phases were built.
 | RAGAS relevancy errors and empty factual correctness | Runner fixed and re-run |
 
 **Added on request after the first live run:** streaming view, role-based access, general-knowledge fallback,
-tunnel sharing (`scripts/share.py`, tested) and Cloud Run files (`Dockerfile`, `docs/DEPLOY.md`, not yet run).
+tunnel sharing (`scripts/share.py`, tested). Cloud Run files were also written, never run, and later removed.
 
 **Then:** the general-knowledge fallback is recorded as its own tool call, `general_knowledge` (status and latency, also
 when it fails), and marked amber in the UI. Offline tests: 141 passed. One live refusal (E09, metformin) showed it
 after the document searches.
+
+**Then (on request):** tools moved behind an MCP server; prompts became `SKILL.md` files with a new v3 answer
+skill; CSV upload and the text-to-SQL tool were added. Two things only the live runs showed: the model skipped
+`icd10_lookup` when a note already printed the codes, and it never chose `query_tables`, averaging search snippets
+itself. Both tools are now required by the server for the questions that need them. Unused files were removed: the
+old `app/prompts/` folder and the never-run Cloud Run deployment files.
 
 ## 21. File reference
 
@@ -564,6 +599,7 @@ after the document searches.
 | `app/tools/` | MCP server (`server.py`), MCP client (`client.py`), one file per tool, shared timeout and records (`base.py`), mock data |
 | `app/guardrails/phi.py` | PHI detection and redaction |
 | `app/memory/session_store.py` | Sessions, window, summary, expiry |
+| `app/tables/` | Spreadsheet reader, SQLite store with the read-only guard, text-to-SQL agents |
 | `app/skills/` | Every prompt as a versioned `SKILL.md`, including the G-Eval judge |
 | `evals/` | Golden set, shared checks, deterministic, RAGAS, G-Eval and ablation runners |
 | `tests/` | Offline tests with fakes; `test_live.py` for the real API |
@@ -571,7 +607,6 @@ after the document searches.
 | `web/app`, `web/components`, `web/lib` | Page and theme; message card, dialogs, document panel; API client and session; `Activity.tsx` shows the live steps and reasoning, `useReveal.ts` types out the verified answer. `components/ui` is generated by shadcn |
 | `docs/` | Architecture note, Task 2, prompts, evaluation report, demo transcript, video script, PDFs |
 | `sample_docs/` | 7 synthetic documents: CHF/COPD discharge (with scanned page), handwritten note, coding guideline, diabetes/CKD note, CGM policy, lab workbook, training deck |
-| `Dockerfile`, `.dockerignore`, `.gcloudignore`, `deploy/` | Container build and deployment settings; `scripts/prepare_deploy.py` and `share.py` |
 | `project.md`, `CLAUDE.md`, `PROGRESS.md`, `README.md` | Specification, working rules, checklist, entry point |
 
 ## 22. Differences from the specification

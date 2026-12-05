@@ -13,8 +13,7 @@ Checklist from `project.md` Part B. "Built" means implemented and passing offlin
 - [x] **P7** Deterministic, RAGAS, G-Eval, ablation and v1/v2 runs done
 - [ ] **P8** Documents, PDFs, zip and demo transcript done; **video pending**
 
-Added on request: role-based access, an optional general-knowledge fallback, a tunnel script and deployment files
-(the Cloud Run deployment itself has not been run).
+Added on request: role-based access, an optional general-knowledge fallback, and a tunnel script.
 
 ## Remaining
 
