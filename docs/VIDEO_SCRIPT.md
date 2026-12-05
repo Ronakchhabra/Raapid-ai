@@ -7,7 +7,7 @@ screen shows.
 
 | Time | Show | Say |
 |---|---|---|
-| 0:00 (30 s) | Title, then the diagram in PROJECT_KNOWLEDGE.md | The problem: answers over charts and policies must be traceable, and unsupported answers are a risk |
+| 0:00 (30 s) | Title, then the diagram in RAAPID_AI.md | The problem: answers over charts and policies must be traceable, and unsupported answers are a risk |
 | 0:30 (90 s) | In the sidebar delete `02_handwritten...pdf` and `07_coding...pptx`, upload them again; watch the status pills; ask the E03 question and open its citation | OCR for the handwritten page, captions for figures, one chunk model for all formats |
 | 2:00 (120 s) | "Does the endocrinology patient meet the Northwind CGM coverage criteria? Cite the criteria." Open citations and Details; then the same query in `http://127.0.0.1:8000/docs` on `/api/query` | Tool calls, citations assembled by the server, confidence and review flags, schema JSON |
 | 4:00 (45 s) | "On the monofilament foot exam, how many sites had absent sensation on the left foot?" Enlarge the image | Image captions are searchable and citable |

@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     qdrant_path: str = "./data/qdrant"
     qdrant_url: str = ""
     qdrant_collection: str = "clinical_docs"
+    # HNSW index of the dense vectors. Used only with a Qdrant server (QDRANT_URL); embedded mode searches exactly.
+    qdrant_hnsw_m: int = 16  # graph links per vector
+    qdrant_hnsw_ef_construct: int = 100  # candidates considered while building
+    qdrant_hnsw_ef_search: int = 128  # candidates considered while searching
+    # Below this many KB of vectors Qdrant scans instead of using the graph. Lower it (min 10) to see HNSW on a
+    # small corpus.
+    qdrant_hnsw_threshold_kb: int = 10_000
 
     # Chunking
     chunk_target_tokens: int = 300

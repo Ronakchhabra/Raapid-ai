@@ -1,10 +1,12 @@
-# Project knowledge: RAAPID Grounded Clinical RAG
+# RAAPID AI: complete project knowledge (Grounded Clinical RAG)
 
 > **Verification status, read first.** Run against the real Gemini API on 2026-12-05: 184 offline tests and 6 live
 > tests pass and the 14-question deterministic evaluation passes in full; G-Eval passes 13 of 14 (section 12). Not done: the video, a cloud
 > deployment, any load test, and any review of answers by a human coder.
 
 All names, MRNs, clinics, payers, policies and risk coefficients in this repository are invented.
+
+Task 2 answers are in [RAAPID_AI_TASK2.md](RAAPID_AI_TASK2.md).
 
 ## Contents
 
@@ -170,6 +172,20 @@ reranker did not help; section 12 and the evaluation report say what to test bef
 
 **Threshold calibration is not done.** An offline probe gave top scores of 0.888 for the insulin pump near miss and
 0.179 for metformin, both above 0.05, so those refusals rest on the answer prompt. Both were refused live.
+
+**Index.** Embedded Qdrant (the default) searches exactly, with no graph index, which suits this corpus. With a
+Qdrant server (`QDRANT_URL`) the collection is created with an **HNSW** index on the dense vectors (`QDRANT_HNSW_*`
+settings) and keyword indexes on the filter fields. Checked on a local Qdrant 1.20.3 server on the 66 sample chunks,
+with the threshold lowered to 10 KB so the graph is built: HNSW returned 140 of 140 exact top-10 neighbours over the
+14 golden questions, and the retrieval ablation matched the exact-search figures. At this size HNSW changes neither
+quality nor speed measurably; it matters at scale.
+
+```powershell
+.\qdrant.exe                                   # official release binary, run from an empty data folder
+$env:QDRANT_URL="http://127.0.0.1:6333"; $env:QDRANT_HNSW_THRESHOLD_KB="10"
+$env:DATA_DIR="<a new folder>"                  # the document registry must match the server's contents
+uv run python -m app.cli ingest sample_docs     # with the API stopped
+```
 
 ## 7. Agent graph
 
@@ -424,7 +440,7 @@ The G-Eval ceiling was checked with corrupted answers (0.0 to 0.33). The set is 
   follow-ups add a light-model rewrite; repairs add calls.
 - **Projection:** for 50,000 summaries a month at 2,000 input and 400 output tokens with one call each, list price on
   2026-12-05 is about $150 on `gemini-3.8-flash` ($300 from 2027), $75 with the Batch API. See
-  [docs/TASK2_ANSWERS.md](docs/TASK2_ANSWERS.md).
+  [RAAPID_AI_TASK2.md](RAAPID_AI_TASK2.md).
 - **Thousands of documents a day:** the current design processes one document at a time in one process. It needs an
   ingestion queue with several workers, a Qdrant server with tenant filters, GPU or hosted reranking, Batch API for
   backlog, rate-limit budgets per tenant, and the existing hash caches.
@@ -446,11 +462,155 @@ The G-Eval ceiling was checked with corrupted answers (0.0 to 0.33). The set is 
 
 ## 15. Productionising inside RAAPID
 
-Vertex AI under a BAA in a private network; containers for API and workers; queue-based ingestion; Qdrant server;
-SSO, role-based and tenant isolation; secrets manager; encrypted storage with retention; PHI-safe logs, tracing and
-audit trail; dashboards for refusal rate, review rate, repair rate, latency and cost; versioned prompts, models and
-indexes with the evaluation gate in CI; blue/green deployment with rollback; a coder review queue whose decisions
-become the labelled set; a shadow pilot before any suggestion affects a submission.
+In short: a model endpoint under a BAA in a private network; containers for API and workers; queue-based ingestion;
+a server or managed vector index; single sign-on, role-based access and tenant isolation; a secrets manager;
+encryption and retention; PHI-safe logs, tracing and audit; versioned prompts, models and indexes with the evaluation
+gate in CI; a coder review queue whose decisions become the labelled set; a shadow pilot before any suggestion
+affects a submission. The Azure version of this follows. **Nothing has been built or priced on Azure.** Items marked
+**verify** need checking against Microsoft's documentation.
+
+### Azure target architecture (proposed, not built)
+
+#### 15.1 Service mapping
+
+| Today | On Azure | Notes |
+|---|---|---|
+| FastAPI process | Azure Container Apps (API) | AKS if the platform team already runs it |
+| Next.js on a laptop | Container Apps or App Service | Behind Azure Front Door with WAF |
+| Cloudflare tunnel | Front Door plus API Management | Throttling, quotas, token validation |
+| Gemini chat and light models | Azure OpenAI models in Microsoft Foundry | See 15.2 |
+| `gemini-embedding-001` | Azure OpenAI embeddings | Requires re-embedding the whole corpus |
+| Gemini vision OCR | Azure Document Intelligence (Read and Layout) | Detects handwriting; **verify** accuracy and languages on our documents |
+| Figure captioning | A multimodal Azure OpenAI model | Same skill file |
+| Embedded Qdrant | Azure AI Search | See 15.3 |
+| Local reranker | AI Search semantic ranker | Compare by ablation first |
+| SQLite tables | Azure SQL Database or PostgreSQL Flexible Server | Read-only user, one schema per tenant |
+| Uploads and images on disk | Azure Blob Storage | Private, with lifecycle rules |
+| In-process ingestion | Service Bus plus Container Apps jobs | Retries, dead-letter queue |
+| In-memory sessions and checkpoints | Azure Managed Redis; PostgreSQL checkpointer | Needed for more than one replica |
+| Document registry JSON | PostgreSQL or Cosmos DB | |
+| In-process MCP server | Its own Container App behind API Management | Entra ID authentication |
+| Shared access codes | Microsoft Entra ID app roles | See 15.4 |
+| `.env` secret | Managed identity plus Key Vault | Prefer no keys at all |
+| Presidio | Presidio in the VNet, or Azure AI Language PII detection (**verify** health-data coverage) | |
+| Prompt-injection rules | Add Azure AI Content Safety Prompt Shields (**verify**) | Defence in depth |
+| JSON logs | Application Insights and Azure Monitor | OpenTelemetry traces |
+| Manual evaluation | CI/CD in GitHub Actions or Azure DevOps with an evaluation gate | |
+
+#### 15.2 Model choice on Azure
+
+- Gemini was not found in the Microsoft Foundry catalog. Options: (a) **move to Azure OpenAI models** (recommended
+  for PHI: Foundry Models sold by Azure are listed under Microsoft's product terms for HIPAA; **verify** in the
+  Service Trust Portal); (b) keep Gemini on Google Vertex AI as a cross-cloud call, which adds a second vendor,
+  agreement and network path; (c) Claude in Foundry exists, but its HIPAA scope there could not be confirmed
+  (**verify** before any PHI use).
+- A BAA alone does not make a solution compliant.
+- Any model change must pass the evaluation set again. Prompts, token budgets, structured output and the thought
+  stream may all need adjustment.
+
+#### 15.3 Vector database on Azure
+
+| Option | For | Against |
+|---|---|---|
+| **Azure AI Search (recommended)** | Managed hybrid search with semantic ranker, filters, private endpoints, document-level trimming | Cost per tier; less control over fusion and rerank |
+| Qdrant on AKS or managed Qdrant | Smallest code change | We operate it, or add a vendor |
+| PostgreSQL with pgvector | One database for metadata, tables and vectors | Hybrid ranking and scale need more work |
+| Cosmos DB vector search | Good if data already lives in Cosmos | Retrieval features need evaluation |
+
+Proposed index fields: `chunk_id`, `doc_id`, `doc_name`, `page`, `sheet`, `section`, `modality`, `text`
+(searchable), `vector`, `image_url`, `ocr_confidence`, `phi_entity_types`, `tenant_id`, `allowed_groups`,
+`content_hash`, `ingested_at`, `index_version`. Use blue/green indexes behind an alias for re-embedding.
+
+#### 15.4 RBAC on Azure
+
+1. Users sign in with Entra ID (OpenID Connect). The web app gets an access token for the API.
+2. App roles: `Viewer` (ask), `Editor` (upload), `Admin` (delete, manage), `Coder` (accept or reject codes),
+   `Auditor` (read audit logs). Assign them to Entra groups.
+3. API Management validates the token; the API checks the role per endpoint. The existing `require(permission)`
+   dependency is the single place to change.
+4. **Document-level access:** store `tenant_id` and `allowed_groups` on every chunk and filter every search by the
+   caller's claims, on the server. Azure AI Search also offers Entra-based document-level enforcement; sources
+   disagree on whether it is generally available, so **verify** before relying on it.
+5. **Tools:** the MCP server receives the caller's identity and applies the same filters, including to SQL
+   (separate schemas, read-only users, row-level security). The model never chooses the tenant or the filter.
+6. Service-to-service: managed identities with least-privilege Azure roles. Privileged access through PIM.
+7. Audit: who asked what, which documents were read, which codes were accepted, without storing PHI in logs.
+
+#### 15.5 Target diagram
+
+```mermaid
+flowchart TB
+  U[Users] --> FD[Front Door + WAF] --> WEB[Web app]
+  U -. sign in .-> ID[Entra ID]
+  WEB --> APIM[API Management] --> API[API and agent: Container Apps]
+  API --> AOAI[Azure OpenAI in Foundry]
+  API --> MCP[MCP tool server: Container Apps]
+  MCP --> SRCH[(Azure AI Search)]
+  MCP --> SQL[(Azure SQL / PostgreSQL)]
+  API --> STATE[(Redis / PostgreSQL: sessions, checkpoints, reviews)]
+  API --> BLOB[(Blob Storage)]
+  BLOB --> BUS[Service Bus] --> JOBS[Ingestion jobs]
+  JOBS --> DI[Document Intelligence]
+  JOBS --> AOAI
+  JOBS --> SRCH
+  JOBS --> SQL
+  API --> MON[Application Insights]
+  API --> KV[Key Vault / managed identity]
+```
+
+All data services sit behind private endpoints in a virtual network.
+
+#### 15.6 Code changes needed
+
+| Module | Change |
+|---|---|
+| `app/llm/gemini.py` | Replace with an Azure OpenAI client; keep retries, rate limits, cost accounting |
+| `app/indexing/embeddings.py`, `qdrant_store.py`, `app/retrieval/` | Azure AI Search adapter; add security filters |
+| `app/ingestion/ocr.py`, `vision.py` | Document Intelligence and multimodal captions |
+| `app/ingestion/pipeline.py` | Queue-driven, stateless workers; Blob storage |
+| `app/tables/store.py` | Azure SQL or PostgreSQL; database permissions replace the SQLite authorizer |
+| `app/tools/server.py`, `client.py` | Standalone MCP service over streamable HTTP with identity passthrough |
+| `app/memory/`, `app/agent/graph.py` | Durable sessions and checkpoints |
+| `app/api/access.py` | Entra token validation and app roles |
+| `app/services.py` | The single composition root, where adapters are swapped in |
+
+### Production practices
+
+- **Security and compliance:** BAA and data-residency review; private networking; encryption (customer-managed
+  keys if required); retention and deletion; de-identification of retrieved context; security review and
+  penetration test.
+- **Reliability:** several replicas, health probes, circuit breakers, provisioned or reserved model capacity where
+  justified, backups, a recovery plan with agreed targets.
+- **Scale and latency:** move reranking off the API CPU; cache embeddings and OCR by hash; Batch processing for
+  backlogs; fewer search steps per question; route easy work to smaller models after evaluation.
+- **Quality:** a larger adjudicated gold set; sentence-level support checks; calibrated thresholds and confidence;
+  coder accept/reject queue that becomes labelled data.
+- **Operations:** infrastructure as code (Bicep or Terraform); dev, test and production; CI gate on tests and
+  evaluation; blue/green with rollback of image, prompts, model deployment and index together.
+- **Monitoring:** latency, errors, refusal rate, review rate, tool failures, tokens and cost per tenant, drift.
+- **Cost:** estimate with the Azure pricing calculator for the chosen region and tiers. No Azure cost has been
+  estimated yet.
+
+### Roadmap (proposed; durations are rough assumptions, not commitments)
+
+| Phase | Content | Exit criterion |
+|---|---|---|
+| 0. Fix and measure (1-2 weeks) | v2 against v3, reranker decision, larger question set | A chosen baseline |
+| 1. Azure foundation (2-3 weeks) | IaC, network, Entra ID, Key Vault, monitoring, containers | Synthetic demo on Azure |
+| 2. Service swap (3-4 weeks) | Azure OpenAI, AI Search, Document Intelligence, SQL, queue | Evaluation at least equal to baseline |
+| 3. Hardening (3-4 weeks) | Document-level access, review queue, audit, load and security tests | Security and compliance sign-off |
+| 4. Shadow pilot | Suggestions compared with coders, no effect on submissions | Agreed precision, recall and unsupported-code rate |
+
+### References for the Azure sections
+
+- [Entra-based document-level security in Azure AI Search (announcement)](https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/announcing-enterprise-grade-microsoft-entra-based-document-level-security-in-azu/4418584)
+- [Azure AI Search features](https://docs.azure.cn/en-us/search/search-features-list)
+- [Claude in Microsoft Foundry](https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry)
+- [Microsoft Foundry Models field guide](https://techcommunity.microsoft.com/blog/microsoftmissioncriticalblog/microsoft-foundry-models-a-field-guide-for-cloud-solution-architects/4541912)
+- [Document Intelligence Read model](https://learn.microsoft.com/azure/ai-services/document-intelligence/concept-read)
+- [MCP authentication on Container Apps](https://learn.microsoft.com/en-us/azure/container-apps/mcp-authentication)
+- [Securing MCP servers with API Management](https://learn.microsoft.com/azure/api-management/secure-mcp-servers)
+- [HIPAA BAA and Foundry Models (Microsoft Q&A)](https://learn.microsoft.com/en-us/answers/questions/5941618/is-default-abuse-monitoring-for-azure-openai-found)
 
 ## 16. Assignment coverage
 
@@ -487,7 +647,7 @@ Checked against the RAAPID take-home assignment PDF. **Built** = implemented and
 
 | Question | Where | Status |
 |---|---|---|
-| Debug it; RAG vs long context vs fine-tuning; cost and latency; failure-mode audit; evaluation approach; deployment call | [docs/TASK2_ANSWERS.md](docs/TASK2_ANSWERS.md) and PDF | Written (2 pages); latency for the hypothetical summary workflow is a stated assumption |
+| Debug it; RAG vs long context vs fine-tuning; cost and latency; failure-mode audit; evaluation approach; deployment call | [RAAPID_AI_TASK2.md](RAAPID_AI_TASK2.md) and PDF | Written (2 pages); latency for the hypothetical summary workflow is a stated assumption |
 
 ### Submission
 
@@ -593,6 +753,10 @@ old `app/prompts/` folder and the never-run Cloud Run deployment files.
 
 **Final run:** 184 offline and 6 live tests pass; deterministic 14/14; G-Eval 13/14; RAGAS and latency in section 12.
 
+**Then:** HNSW settings for Qdrant server mode, verified on a local server; this file and `RAAPID_AI_TASK2.md`
+replaced `PROJECT_KNOWLEDGE.md` and `docs/TASK2_ANSWERS.md`; the progress checklist and two superseded evaluation
+reports were removed.
+
 ## 21. File reference
 
 | Path | Contents |
@@ -618,7 +782,8 @@ old `app/prompts/` folder and the never-run Cloud Run deployment files.
 | `web/app`, `web/components`, `web/lib` | Page and theme; message card, dialogs, document panel; API client and session; `Activity.tsx` shows the live steps and reasoning, `useReveal.ts` types out the verified answer. `components/ui` is generated by shadcn |
 | `docs/` | Architecture note, Task 2, prompts, evaluation report, demo transcript, video script, PDFs |
 | `sample_docs/` | 7 synthetic documents: CHF/COPD discharge (with scanned page), handwritten note, coding guideline, diabetes/CKD note, CGM policy, lab workbook, training deck |
-| `project.md`, `CLAUDE.md`, `PROGRESS.md`, `README.md` | Specification, working rules, checklist, entry point |
+| `project.md`, `CLAUDE.md`, `README.md` | Specification, working rules, entry point |
+| `RAAPID_AI.md`, `RAAPID_AI_TASK2.md` | This file; the Task 2 answers |
 
 ## 22. Differences from the specification
 

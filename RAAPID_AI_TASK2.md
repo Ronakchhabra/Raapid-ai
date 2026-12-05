@@ -1,4 +1,4 @@
-# Task 2: written answers
+# RAAPID AI: Task 2 written answers
 
 References are to the Task 1 build. It has been run live on a small synthetic set.
 
@@ -29,7 +29,7 @@ Workflow: 50,000 chart summaries a month, about 2,000 input and (assumed) 400 ou
 
 Caveats that move the number: thinking tokens bill as output (800 extra per document adds $75 at 2026 rates). If the model itself requests the tool, there are two calls: about 207.5 M input and 22.5 M output, roughly **$240**. Embedding 100 M tokens once with `gemini-embedding-001` adds about $15.
 
-**Latency:** for this summary workflow it is an assumption (a few seconds per Flash call, under a second for a local tool); it was not measured. 50,000 a month is about 70 an hour, so a concurrency of 4 is ample if each takes under 200 s. The Task 1 question-answering loop, which makes several calls and reranks on a laptop CPU, measured p50 19.5 s and p95 41.7 s, at about $0.013 a question.
+**Latency:** for this summary workflow it is an assumption (a few seconds per Flash call, under a second for a local tool); it was not measured. 50,000 a month is about 70 an hour, so a concurrency of 4 is ample if each takes under 200 s. The Task 1 question-answering loop, which makes several calls and reranks on a laptop CPU, measured p50 26.8 s and p95 49.3 s, at about $0.015 a question.
 
 **Single highest-leverage change: the Batch API.** It halves both prices with the same model and prompt, so accuracy is unaffected; chart summarisation is not interactive. The cost is turnaround in hours and asynchronous job handling. Routing easy documents to Flash-Lite saves more but must first pass the evaluation set.
 

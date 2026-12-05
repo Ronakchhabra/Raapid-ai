@@ -9,7 +9,7 @@ Gemini + embedded Qdrant + a Next.js chat UI, with RAGAS evals and the RAAPID de
 one day of build.
 
 ## How to work
-1. Follow the phases in `BUILD_GUIDE.md` Part B in order (P0 to P8). Keep `PROGRESS.md` up to date.
+1. Follow the phases in `BUILD_GUIDE.md` Part B in order (P0 to P8). Record work in the build log of `RAAPID_AI.md`.
 2. Finish each phase by running its acceptance check and the offline tests, then commit.
 3. P3 is the **core checkpoint**. Every assignment requirement must work there before you add anything
    from P4 onward. Later phases must not break it (re-run `make eval` after P4, P5 and P7).
@@ -31,8 +31,8 @@ one day of build.
 - Qdrant runs embedded: one process, one Uvicorn worker. Ingestion goes through the API.
 
 ## Required outputs besides code
-`PROJECT_KNOWLEDGE.md` (the single descriptive knowledge file, `BUILD_GUIDE.md` section 15), `README.md`,
-`docs/ARCHITECTURE_NOTE.md` (+ PDF), `docs/TASK2_ANSWERS.md` (+ PDF), `docs/PROMPTS.md`,
+`RAAPID_AI.md` (the single descriptive knowledge file, `BUILD_GUIDE.md` section 15), `README.md`,
+`docs/ARCHITECTURE_NOTE.md` (+ PDF), `RAAPID_AI_TASK2.md` (+ PDF in `docs/`), `docs/PROMPTS.md`,
 `docs/EVAL_REPORT.md`, `docs/DEMO_TRANSCRIPT.md`, `docs/VIDEO_SCRIPT.md`.
 
 > Note: in this repository the build guide referred to above as `BUILD_GUIDE.md` is the file `project.md`.

@@ -37,6 +37,7 @@ def _filter(filters: dict[str, list[str]] | None) -> models.Filter | None:
 
 class QdrantStore:
     def __init__(self, settings: Settings) -> None:
+        self.settings = settings
         self.collection = settings.qdrant_collection
         self.dim = settings.embed_dim
         # The embedded client is not thread-safe; ingestion and queries run on different threads.
@@ -68,10 +69,25 @@ class QdrantStore:
             self.collection,
             vectors_config={"dense": models.VectorParams(size=self.dim, distance=models.Distance.COSINE)},
             sparse_vectors_config={"sparse": models.SparseVectorParams(modifier=models.Modifier.IDF)},
+            **self._index_config(),
         )
         if self.is_server:  # embedded mode ignores payload indexes
             for name in _INDEXED_FIELDS:
                 self.client.create_payload_index(self.collection, name, models.PayloadSchemaType.KEYWORD)
+
+    def _index_config(self) -> dict:
+        """HNSW settings for a server. Embedded mode has no graph index, so it gets none."""
+        if not self.is_server:
+            return {}
+        s = self.settings
+        return {
+            "hnsw_config": models.HnswConfigDiff(
+                m=s.qdrant_hnsw_m,
+                ef_construct=s.qdrant_hnsw_ef_construct,
+                full_scan_threshold=s.qdrant_hnsw_threshold_kb,
+            ),
+            "optimizers_config": models.OptimizersConfigDiff(indexing_threshold=s.qdrant_hnsw_threshold_kb),
+        }
 
     def upsert(
         self,
@@ -102,6 +118,9 @@ class QdrantStore:
                 using=using,
                 limit=limit,
                 query_filter=_filter(filters),
+                search_params=models.SearchParams(hnsw_ef=self.settings.qdrant_hnsw_ef_search)
+                if self.is_server and using == "dense"
+                else None,
                 with_payload=True,
             )
         return [(str(p.id), float(p.score), p.payload) for p in response.points]

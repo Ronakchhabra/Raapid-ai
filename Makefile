@@ -1,5 +1,5 @@
 # Targets from project.md section 19. On Windows use `mingw32-make <target>` or the raw commands in
-# PROJECT_KNOWLEDGE.md. Put machine-specific overrides (e.g. UV_CACHE_DIR) in an untracked local.mk.
+# RAAPID_AI.md. Put machine-specific overrides (e.g. UV_CACHE_DIR) in an untracked local.mk.
 -include local.mk
 
 PY = uv run python

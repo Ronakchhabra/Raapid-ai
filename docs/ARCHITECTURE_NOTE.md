@@ -1,6 +1,6 @@
 # Grounded Clinical RAG: architecture note
 
-Synthetic data only. Detail and the build log are in `PROJECT_KNOWLEDGE.md`.
+Synthetic data only. Detail and the build log are in `RAAPID_AI.md`.
 
 **Verification status.** Run against the real Gemini API on 2026-12-05: 184 offline tests and 6 live tests pass, and the 14-question deterministic evaluation passes in full (section 4). All data is synthetic and the set is small.
 
@@ -56,7 +56,7 @@ The newer version did not score better in this single run; more than the prompt 
 
 ## 6. Cost, scale and productionising inside RAAPID
 
-Every response reports tokens, per-node latency and, when prices are configured, cost. For 50,000 summaries a month at about 2,000 input and 400 output tokens on `gemini-3.8-flash`, list price is about $150 (2026) with one call per document, about $75 with the Batch API (`docs/TASK2_ANSWERS.md`).
+Every response reports tokens, per-node latency and, when prices are configured, cost. For 50,000 summaries a month at about 2,000 input and 400 output tokens on `gemini-3.8-flash`, list price is about $150 (2026) with one call per document, about $75 with the Batch API (`RAAPID_AI_TASK2.md`).
 
 For thousands of documents a day: a queue with stateless ingestion workers; a Qdrant server with tenant filters; reranking on a GPU service; Batch API for backlog; caching OCR by page hash (already done).
 

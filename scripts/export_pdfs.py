@@ -9,7 +9,7 @@ import pymupdf
 from xhtml2pdf import pisa
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
-EXPORTS = {"ARCHITECTURE_NOTE.md": "Architecture_Note.pdf", "TASK2_ANSWERS.md": "Task2_Written_Answers.pdf"}
+EXPORTS = {"ARCHITECTURE_NOTE.md": "Architecture_Note.pdf", "../RAAPID_AI_TASK2.md": "Task2_Written_Answers.pdf"}
 MAX_PAGES = 2
 STYLE = """
 @page { size: A4; margin: 1.4cm; }

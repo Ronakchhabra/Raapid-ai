@@ -1,0 +1,250 @@
+{
+  "dense": {
+    "items": 11,
+    "hit_at_k": 1.0,
+    "mrr": 0.955,
+    "rows": [
+      {
+        "id": "E01",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E02",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E03",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E04",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E05",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E06",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E07",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E08",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E11",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E12",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E13",
+        "first_relevant_rank": 2,
+        "returned": 6
+      }
+    ]
+  },
+  "sparse": {
+    "items": 11,
+    "hit_at_k": 1.0,
+    "mrr": 0.886,
+    "rows": [
+      {
+        "id": "E01",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E02",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E03",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E04",
+        "first_relevant_rank": 2,
+        "returned": 6
+      },
+      {
+        "id": "E05",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E06",
+        "first_relevant_rank": 1,
+        "returned": 4
+      },
+      {
+        "id": "E07",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E08",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E11",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E12",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E13",
+        "first_relevant_rank": 4,
+        "returned": 6
+      }
+    ]
+  },
+  "hybrid": {
+    "items": 11,
+    "hit_at_k": 1.0,
+    "mrr": 1.0,
+    "rows": [
+      {
+        "id": "E01",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E02",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E03",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E04",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E05",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E06",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E07",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E08",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E11",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E12",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E13",
+        "first_relevant_rank": 1,
+        "returned": 6
+      }
+    ]
+  },
+  "hybrid_rerank": {
+    "items": 11,
+    "hit_at_k": 0.909,
+    "mrr": 0.864,
+    "rows": [
+      {
+        "id": "E01",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E02",
+        "first_relevant_rank": 1,
+        "returned": 4
+      },
+      {
+        "id": "E03",
+        "first_relevant_rank": 1,
+        "returned": 1
+      },
+      {
+        "id": "E04",
+        "first_relevant_rank": 2,
+        "returned": 6
+      },
+      {
+        "id": "E05",
+        "first_relevant_rank": 1,
+        "returned": 6
+      },
+      {
+        "id": "E06",
+        "first_relevant_rank": 1,
+        "returned": 3
+      },
+      {
+        "id": "E07",
+        "first_relevant_rank": 1,
+        "returned": 3
+      },
+      {
+        "id": "E08",
+        "first_relevant_rank": 1,
+        "returned": 5
+      },
+      {
+        "id": "E11",
+        "first_relevant_rank": 1,
+        "returned": 2
+      },
+      {
+        "id": "E12",
+        "first_relevant_rank": 1,
+        "returned": 2
+      },
+      {
+        "id": "E13",
+        "first_relevant_rank": null,
+        "returned": 0
+      }
+    ]
+  }
+}
