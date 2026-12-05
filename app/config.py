@@ -58,14 +58,22 @@ class Settings(BaseSettings):
     context_token_budget: int = 6000
 
     # Agent
-    prompt_version: str = "v2"
+    prompt_version: str = "v3"
     max_tool_iterations: int = 6
     show_thinking: bool = True  # stream the model's thought summaries to the chat UI (never logged)
     max_repair_attempts: int = 2
     tool_timeout_s: float = 8.0
     search_timeout_s: float = 60.0  # includes embedding and CPU reranking
+    sql_timeout_s: float = 90.0  # the whole text-to-SQL run, several model calls
+    sql_query_limit_s: float = 5.0  # one query inside SQLite
+    sql_max_rows: int = 50
+    sql_max_fixes: int = 2
     mock_tool_timeout: bool = False
     mock_tool_failure_rate: float = 0.0
+
+    # Also serve the MCP tools at /mcp on the API port, for external MCP clients. Admin role only; those
+    # clients bypass the agent, including its personal-data checkpoint, so this is off by default.
+    mcp_http: bool = False
 
     # Guardrails
     phi_policy: Literal["review", "auto_redact", "allow"] = "review"
@@ -130,6 +138,10 @@ class Settings(BaseSettings):
     @property
     def has_access_codes(self) -> bool:
         return any(c.get_secret_value() for c in (self.access_code, self.editor_code, self.admin_code))
+
+    @property
+    def tables_path(self) -> Path:
+        return self.data_path / "tables.db"
 
     @property
     def data_path(self) -> Path:

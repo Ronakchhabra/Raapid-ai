@@ -12,9 +12,9 @@ from app.agent.nodes.gather import location
 from app.agent.nodes.guard import format_history
 from app.agent.state import AgentState
 from app.agent.validate import claim_errors, looked_up_codes, markers, validate_draft
-from app.prompts import load_prompt
 from app.retrieval.retriever import RetrievedChunk
 from app.schemas.answer import Citation, Claim, Confidence, ImageRef, LLMDraft, SuggestedCode
+from app.skills import load_skill
 
 SNIPPET_CHARS = 700
 NO_ANSWER = "A verifiable answer could not be produced from the documents. Please have a person review the sources."
@@ -56,7 +56,10 @@ def build_request(state: AgentState) -> str:
 
 
 def _messages(state: AgentState) -> list:
-    return [SystemMessage(load_prompt(f"{state['prompt_version']}_system")), HumanMessage(build_request(state))]
+    return [
+        SystemMessage(load_skill(f"answer-{state['prompt_version']}").instructions),
+        HumanMessage(build_request(state)),
+    ]
 
 
 def _draft_update(parsed: LLMDraft | None, raw: str, error: str | None) -> dict:
@@ -90,7 +93,7 @@ def make_repair(deps: AgentDeps):
         messages = [
             *_messages(state),
             AIMessage(state.get("raw_draft") or "(empty reply)"),
-            HumanMessage(f"{load_prompt('repair')}\n{errors}"),
+            HumanMessage(f"{load_skill('repair-answer').instructions}\n{errors}"),
         ]
         update = _draft_update(*await deps.structured(LLMDraft, messages))
         return {**update, "repair_attempts": state.get("repair_attempts", 0) + 1}

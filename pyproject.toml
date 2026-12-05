@@ -35,6 +35,9 @@ dependencies = [
     # 1.46 changed get_logger() to keyword-only arguments and FastAPI 0.165 still passes them positionally
     "opentelemetry-api>=1.44,<1.46",
     "aiohttp>=3.10",
+    "mcp>=1.30.0",
+    "langchain-mcp-adapters>=0.3.2",
+    "pyyaml>=6.0.4",
 ]
 
 [dependency-groups]

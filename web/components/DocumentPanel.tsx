@@ -74,7 +74,7 @@ export function DocumentPanel({ canUpload, canDelete }: { canUpload: boolean; ca
         <p className="text-xs text-muted-foreground">You can ask questions. Uploading needs an editor or admin code.</p>
       ) : (
       <div {...getRootProps()} className={`cursor-pointer rounded-xl border-2 border-dashed p-4 text-center text-sm ${isDragActive ? "border-primary bg-primary/10" : "border-border"}`}>
-        <input {...getInputProps({ accept: ".pdf,.docx,.xlsx,.pptx,.txt,.md" })} />
+        <input {...getInputProps({ accept: ".pdf,.docx,.xlsx,.csv,.pptx,.txt,.md" })} />
         <Upload className="mx-auto mb-1 size-5 text-primary" />
         Drop files or click to upload
         <p className="text-xs text-muted-foreground">PDF, DOCX, XLSX, PPTX, TXT, MD</p>

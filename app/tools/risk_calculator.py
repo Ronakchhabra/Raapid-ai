@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from langchain_core.tools import BaseTool
-from pydantic import BaseModel, Field
+import asyncio
+from typing import Annotated
+
+from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 
 from app.config import Settings
-from app.tools.base import ToolError, ToolResult, make_tool
+from app.tools.base import ToolError, ToolReply, ToolResult, run_tool
 from app.tools.icd10_lookup import code_table
 
 
@@ -34,15 +37,14 @@ def calculate(codes: list[str]) -> dict:
     }
 
 
-class RiskArgs(BaseModel):
-    codes: list[str] = Field(description="ICD-10-CM codes to combine", min_length=1)
+def register(server: FastMCP, settings: Settings) -> None:
+    @server.tool(description="Combine mock risk coefficients for a list of ICD-10 codes.")
+    async def risk_score_calculator(
+        codes: Annotated[list[str], Field(description="ICD-10-CM codes to combine", min_length=1)],
+    ) -> ToolReply:
+        def body() -> ToolResult:
+            result = calculate(codes)
+            return result, f"total {result['total']} over {len(result['counted_groups'])} risk group(s)", []
 
-
-def risk_score_calculator_tool(settings: Settings) -> BaseTool:
-    def body(codes: list[str]) -> ToolResult:
-        result = calculate(codes)
-        return result, f"total {result['total']} over {len(result['counted_groups'])} risk group(s)", []
-
-    return make_tool(
-        "risk_score_calculator", "Combine mock risk coefficients for a list of ICD-10 codes.", RiskArgs, body, settings
-    )
+        args = {"codes": codes}
+        return await run_tool("risk_score_calculator", args, lambda: asyncio.to_thread(body), settings.tool_timeout_s)

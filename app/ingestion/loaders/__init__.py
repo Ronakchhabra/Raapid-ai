@@ -9,7 +9,7 @@ from pathlib import Path
 from app.config import Settings
 from app.ingestion.elements import LoadedDocument
 
-SUPPORTED = ("pdf", "docx", "xlsx", "pptx", "txt", "md")
+SUPPORTED = ("pdf", "docx", "xlsx", "csv", "pptx", "txt", "md")
 _OFFICE_ROOTS = {"word/": "docx", "xl/": "xlsx", "ppt/": "pptx"}
 MAX_UNZIPPED_BYTES = 300 * 1024 * 1024  # guards against zip bombs in Office files
 
@@ -44,9 +44,9 @@ def sniff_file_type(data: bytes, filename: str) -> str:
             if any(n.startswith(prefix) for n in names):
                 return file_type
     suffix = Path(filename).suffix.lower().lstrip(".")
-    if suffix in ("txt", "md") and b"\x00" not in data:
+    if suffix in ("txt", "md", "csv") and b"\x00" not in data:
         try:
-            data.decode("utf-8")
+            data.decode("utf-8-sig")
         except UnicodeDecodeError as exc:
             raise UnsupportedFileError("Text files must be UTF-8.") from exc
         return suffix
@@ -62,9 +62,9 @@ def validate_upload(data: bytes, filename: str, settings: Settings) -> str:
 
 
 def load_document(data: bytes, doc_id: str, doc_name: str, file_type: str, settings: Settings) -> LoadedDocument:
-    from app.ingestion.loaders import docx, pdf, pptx, text, xlsx
+    from app.ingestion.loaders import csv_file, docx, pdf, pptx, text, xlsx
 
-    loaders = {"pdf": pdf.load, "docx": docx.load, "xlsx": xlsx.load, "pptx": pptx.load}
+    loaders = {"pdf": pdf.load, "docx": docx.load, "xlsx": xlsx.load, "csv": csv_file.load, "pptx": pptx.load}
     loader = loaders.get(file_type, text.load)
     try:
         return loader(data, doc_id, doc_name, file_type, settings)

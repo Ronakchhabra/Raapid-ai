@@ -24,6 +24,8 @@ from app.ingestion.loaders import IngestionError, load_document, validate_upload
 from app.ingestion.ocr import ocr_pages
 from app.ingestion.vision import Vision
 from app.schemas.ingestion import TERMINAL_STATUSES, DocumentRecord, JobStatus
+from app.tables.reader import SPREADSHEET_TYPES, read_tables
+from app.tables.store import TableStore
 
 log = logging.getLogger(__name__)
 _REGISTRY = TypeAdapter(dict[str, DocumentRecord])
@@ -83,9 +85,10 @@ class IngestionPipeline:
         sentences: SentenceEmbedder,
         vision: Vision,
         phi: PhiDetector,
+        tables: TableStore,
     ) -> None:
         self.settings, self.store, self.dense, self.sparse = settings, store, dense, sparse
-        self.sentences, self.vision, self.phi = sentences, vision, phi
+        self.sentences, self.vision, self.phi, self.tables = sentences, vision, phi, tables
         self.registry = Registry(settings.registry_path)
         self._job_lock = threading.Lock()  # one document at a time keeps API usage within rate limits
 
@@ -170,12 +173,30 @@ class IngestionPipeline:
             "images": len(images),
             "ocr_pages": len(ocr),
         }
+        if record.file_type in SPREADSHEET_TYPES:
+            record.counts["sql_tables"] = self._load_tables(record, data)
         record.ingested_at = ingested_at
         record.status = JobStatus.READY_WITH_WARNINGS if record.warnings else JobStatus.READY
         self.registry.put(record)
         log.info(
             "document ingested", extra={"doc_id": record.doc_id, **record.counts, "warnings": len(record.warnings)}
         )
+
+    def _load_tables(self, record: DocumentRecord, data: bytes) -> int:
+        return self.tables.replace(record.doc_id, record.name, read_tables(data, record.file_type))
+
+    def sync_tables(self) -> None:
+        """Load spreadsheets that were ingested before they had SQL tables. Local work only."""
+        loaded = {t.doc_id for t in self.tables.catalog()}
+        for record in self.registry.all():
+            source = self._upload_dir(record.doc_id) / record.name
+            ready = record.status in (JobStatus.READY, JobStatus.READY_WITH_WARNINGS)
+            if ready and record.file_type in SPREADSHEET_TYPES and record.doc_id not in loaded and source.is_file():
+                try:
+                    record.counts["sql_tables"] = self._load_tables(record, source.read_bytes())
+                    self.registry.put(record)
+                except Exception:
+                    log.warning("could not load tables", extra={"doc_id": record.doc_id}, exc_info=True)
 
     def ingest_path(self, path: Path) -> DocumentRecord:
         record, needed = self.register(path.read_bytes(), path.name)
@@ -186,6 +207,7 @@ class IngestionPipeline:
             return False
         with self._job_lock:
             self.store.delete_doc(doc_id)
+            self.tables.drop(doc_id)
             for folder in (self.settings.media_path / doc_id, self._upload_dir(doc_id)):
                 shutil.rmtree(folder, ignore_errors=True)
             self.registry.remove(doc_id)

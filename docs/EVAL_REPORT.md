@@ -78,7 +78,7 @@ On Windows without `make`: `uv run python evals/run_deterministic.py` (and `run_
 
 **Question it answers:** would this answer survive a documentation audit as written?
 
-**Method** (`evals/run_geval.py`, prompt `app/prompts/v1_geval_judge.md`):
+**Method** (`evals/run_geval.py`, prompt `app/skills/judge-audit-readiness/SKILL.md`):
 
 1. The judge receives the question, reference, retrieved documents, tool results and the answer as JSON.
 2. It follows five fixed steps: support of every sentence (cited or not), exactness of numbers, doses, units

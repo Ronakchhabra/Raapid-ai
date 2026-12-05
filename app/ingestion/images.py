@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from app.config import Settings
 from app.ingestion.elements import Element, ElementType, ImageAsset
 from app.ingestion.vision import Vision, cached_map
-from app.prompts import load_prompt
+from app.skills import load_skill
 
 MIN_IMAGE_SIDE = 120
 
@@ -54,10 +54,16 @@ def caption_images(
     folder = settings.media_path / doc_id
     folder.mkdir(parents=True, exist_ok=True)
     items = []
+    instructions = load_skill("describe-figure").instructions
     for digest, (asset, png) in unique.items():
         (folder / f"{digest}.png").write_bytes(png)
         section = " > ".join(asset.section_path)
-        items.append((png, f"{load_prompt('caption')}\nDocument: {doc_name}\nSection: {section}\n{asset.context}"))
+        items.append(
+            (
+                png,
+                f"{instructions}\nDocument: {doc_name}\nSection: {section}\n{asset.context}",
+            )
+        )
     results = cached_map("caption", items, settings.gemini_vision_model, CaptionResult, vision, settings)
 
     elements, warnings = [], []

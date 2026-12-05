@@ -199,6 +199,8 @@ def test_required_tools_are_detected_from_the_question():
     assert required_tools("Does the patient meet the CGM coverage criteria?") == ["check_coverage_criteria"]
     assert required_tools("What is the combined mock coefficient for E11.22 and N18.4?") == ["risk_score_calculator"]
     assert required_tools("What are the coverage criteria for insulin pumps?") == []
+    assert required_tools("What is the average HbA1c per patient in the lab spreadsheet?") == ["query_tables"]
+    assert required_tools("Which ICD-10 codes fit the diabetes documented in the note?") == ["icd10_lookup"]
     assert required_tools("Tell me from your own knowledge the coefficient for E11.22.") == []
 
 

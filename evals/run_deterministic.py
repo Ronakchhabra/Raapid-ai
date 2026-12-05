@@ -86,7 +86,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-items", type=int)
     parser.add_argument("--core-only", action="store_true")
-    parser.add_argument("--prompt-version", choices=["v1", "v2"])
+    parser.add_argument("--prompt-version", choices=["v1", "v2", "v3"])
     parser.add_argument("--mode", default="hybrid_rerank", choices=["dense", "sparse", "hybrid", "hybrid_rerank"])
     return asyncio.run(evaluate(parser.parse_args()))
 

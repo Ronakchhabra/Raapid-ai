@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import pytest
 
+from app.agent.deps import AgentDeps
+from app.skills import load_skill
 from app.tools.base import ToolError
-from app.tools.coverage_check import CoverageFacts, check_coverage_criteria_tool, evaluate
-from app.tools.icd10_lookup import icd10_lookup_tool, lookup
-from app.tools.risk_calculator import calculate, risk_score_calculator_tool
+from app.tools.client import with_tools
+from app.tools.coverage_check import CoverageFacts, evaluate
+from app.tools.icd10_lookup import lookup
+from app.tools.risk_calculator import calculate
+from app.tools.server import build_server
 
 
 def test_lookup_by_code_prefix_and_term():
@@ -40,22 +44,47 @@ def test_coverage_criteria(facts, overall):
     assert evaluate("MP-CGM-014", CoverageFacts(**facts))["overall"] == overall
 
 
-async def invoke(tool, args):
-    return await tool.ainvoke({"name": tool.name, "args": args, "id": "1", "type": "tool_call"})
+async def invoke(settings, name, args):
+    """Call a tool the way the agent does: through an MCP session."""
+
+    async def work(tools):
+        tool = next(t for t in tools if t.name == name)
+        return await tool.ainvoke({"name": name, "args": args, "id": "1", "type": "tool_call"})
+
+    return await with_tools(build_server(AgentDeps(settings, None, None, None)), work)
+
+
+def record(message):
+    return message.artifact["structured_content"]["record"]
+
+
+async def test_the_server_lists_its_tools(offline_settings):
+    async def work(tools):
+        return {t.name for t in tools}
+
+    names = await with_tools(build_server(AgentDeps(offline_settings, None, None, None)), work)
+    assert names == {"search_documents", "icd10_lookup", "risk_score_calculator", "check_coverage_criteria"}
+    # query_tables joins them once a spreadsheet is loaded; general_knowledge is never offered to the model
+    assert set(load_skill("gather-evidence").allowed_tools) == names | {"query_tables"}
 
 
 async def test_errors_become_structured_messages(offline_settings):
-    message = await invoke(risk_score_calculator_tool(offline_settings), {"codes": ["X99"]})
-    assert message.artifact["record"]["status"] == "error" and "X99" in message.content
+    message = await invoke(offline_settings, "risk_score_calculator", {"codes": ["X99"]})
+    assert record(message)["status"] == "error" and "X99" in record(message)["result_summary"]
+
+
+async def test_invalid_arguments_are_rejected_by_the_server(offline_settings):
+    message = await invoke(offline_settings, "risk_score_calculator", {"codes": []})
+    assert message.status == "error" and not message.artifact
 
 
 async def test_slow_tool_times_out(offline_settings):
     slow = offline_settings.model_copy(update={"mock_tool_timeout": True, "tool_timeout_s": 0.05})
-    message = await invoke(check_coverage_criteria_tool(slow), {"policy_id": "MP-CGM-014", "facts": {}})
-    assert message.artifact["record"]["status"] == "timeout"
+    message = await invoke(slow, "check_coverage_criteria", {"policy_id": "MP-CGM-014", "facts": {}})
+    assert record(message)["status"] == "timeout"
 
 
 async def test_simulated_tool_outage(offline_settings):
     broken = offline_settings.model_copy(update={"mock_tool_failure_rate": 1.0})
-    message = await invoke(icd10_lookup_tool(broken), {"query": "I10"})
-    assert message.artifact["record"]["status"] == "error"
+    message = await invoke(broken, "icd10_lookup", {"query": "I10"})
+    assert record(message)["status"] == "error"

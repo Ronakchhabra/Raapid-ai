@@ -26,7 +26,7 @@ class HealthResponse(BaseModel):
 class QueryRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
     retrieval_mode: RetrievalMode = "hybrid_rerank"
-    prompt_version: Literal["v1", "v2"] | None = None
+    prompt_version: Literal["v1", "v2", "v3"] | None = None
     phi_policy: Literal["review", "auto_redact", "allow"] | None = None
 
 

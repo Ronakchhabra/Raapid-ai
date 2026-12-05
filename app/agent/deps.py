@@ -12,6 +12,7 @@ from app.config import Settings
 from app.guardrails.phi import PhiDetector
 from app.llm import gemini, progress
 from app.retrieval.retriever import HybridRetriever
+from app.tables.store import TableStore
 
 # light -> (model, model id). A factory so tests can inject fakes and the key is only needed at call time.
 ModelFactory = Callable[[bool], tuple[BaseChatModel, str]]
@@ -23,6 +24,7 @@ class AgentDeps:
     llm: ModelFactory
     phi: PhiDetector
     retriever: HybridRetriever
+    tables: TableStore | None = None
 
     async def invoke(self, runnable, messages: list, model_name: str):
         reply = await gemini.acall(lambda: runnable.ainvoke(messages, config=progress.model_config()))

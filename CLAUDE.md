@@ -26,7 +26,8 @@ one day of build.
 - Offline tests must pass without `GEMINI_API_KEY`. Live tests are marked `@pytest.mark.live`.
 - Never log message or document content unless `LOG_CONTENT=true`. Never log PHI entity values.
 - Use only the synthetic identities from `sample_docs/` in tests and examples.
-- Prompts live as Markdown files in `app/prompts/` and are versioned (`v1_`, `v2_`).
+- Prompts live as skills, `app/skills/<name>/SKILL.md`, with a version in the frontmatter.
+- Tools are served by the MCP server in `app/tools/server.py`; add new tools there.
 - Qdrant runs embedded: one process, one Uvicorn worker. Ingestion goes through the API.
 
 ## Required outputs besides code

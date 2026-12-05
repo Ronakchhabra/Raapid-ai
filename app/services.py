@@ -25,9 +25,10 @@ from app.ingestion.pipeline import IngestionPipeline
 from app.ingestion.vision import Vision
 from app.llm import gemini
 from app.memory.session_store import SessionStore, Turn
-from app.prompts import load_prompt
 from app.retrieval.rerank import CrossEncoderReranker, Reranker
 from app.retrieval.retriever import HybridRetriever
+from app.skills import load_skill
+from app.tables.store import TableStore
 
 
 @dataclass
@@ -75,15 +76,17 @@ def build_services(
     vision = vision or (lambda model, prompt, png, schema: gemini.vision_json(settings, model, prompt, png, schema))
     store = QdrantStore(settings)
     phi = PhiDetector(settings)
+    tables = TableStore(settings.tables_path)
     retriever = HybridRetriever(store, dense, sparse, reranker or CrossEncoderReranker(settings), settings)
     pipeline = IngestionPipeline(
-        settings, store, dense, sparse, sentences or LocalSentenceEmbedder(settings), vision, phi
+        settings, store, dense, sparse, sentences or LocalSentenceEmbedder(settings), vision, phi, tables
     )
-    runner = AgentRunner(AgentDeps(settings, llm, phi, retriever))
+    pipeline.sync_tables()
+    runner = AgentRunner(AgentDeps(settings, llm, phi, retriever, tables))
 
     async def summarize(summary: str, turn: Turn) -> str:
         model, name = llm(True)
-        system = load_prompt("summary").format(max_tokens=settings.memory_summary_max_tokens)
+        system = load_skill("summarize-memory").instructions.format(max_tokens=settings.memory_summary_max_tokens)
         user = f"Current summary: {summary or '(none)'}\nOlder turn:\nUser: {turn.user}\nAssistant: {turn.assistant}"
         reply = await runner.deps.invoke(model, [SystemMessage(system), HumanMessage(user)], name)
         return str(reply.text).strip()

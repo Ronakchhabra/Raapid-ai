@@ -6,6 +6,7 @@ import inspect
 import time
 from dataclasses import dataclass, field
 
+from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
@@ -18,7 +19,9 @@ from app.llm import gemini, progress
 from app.logging import trace_id_var
 from app.retrieval.retriever import RetrievalMode
 from app.schemas.answer import GroundedAnswer, Meta
-from app.tools import build_tools
+from app.skills import load_skill
+from app.tools.client import with_tools
+from app.tools.server import build_server
 
 RECURSION_LIMIT = 60
 # What the user is told when a step starts. Steps that finish instantly are not announced.
@@ -44,8 +47,10 @@ def _timed(name: str, node):
     return run
 
 
-def build_graph(deps: AgentDeps, checkpointer: InMemorySaver, mode: RetrievalMode = "hybrid_rerank"):
-    tools = build_tools(deps.retriever, deps.settings, mode)
+def build_graph(deps: AgentDeps, checkpointer: InMemorySaver, mcp_tools: list[BaseTool]):
+    allowed = load_skill("gather-evidence").allowed_tools
+    tools = [t for t in mcp_tools if t.name in allowed]  # what the model may choose from
+    by_name = {t.name: t for t in mcp_tools}
     tool_node = ToolNode(tools)
     after_collect, after_grade = gather.make_routes(deps)
 
@@ -67,7 +72,7 @@ def build_graph(deps: AgentDeps, checkpointer: InMemorySaver, mode: RetrievalMod
         "repair": answer.make_repair(deps),
         "finalize": answer.finalize,
         "refuse": answer.refuse,
-        "general": general.make_general(deps),
+        "general": general.make_general(by_name.get(general.TOOL)),
     }
     for name, node in nodes.items():
         graph.add_node(name, _timed(name, node))
@@ -111,12 +116,14 @@ class AgentRunner:
     def __init__(self, deps: AgentDeps) -> None:
         self.deps = deps
         self.checkpointer = InMemorySaver()
-        self._graphs: dict[str, object] = {}
 
-    def _graph(self, mode: str):
-        if mode not in self._graphs:
-            self._graphs[mode] = build_graph(self.deps, self.checkpointer, mode)
-        return self._graphs[mode]
+    async def _invoke(self, payload, config: dict, mode: RetrievalMode) -> dict:
+        """One MCP session per turn: the tools are discovered from the server, then the graph runs."""
+
+        async def work(tools: list[BaseTool]) -> dict:
+            return await build_graph(self.deps, self.checkpointer, tools).ainvoke(payload, config)
+
+        return await with_tools(build_server(self.deps, mode), work)
 
     def delete_thread(self, thread_id: str) -> None:
         self.checkpointer.delete_thread(thread_id)
@@ -152,7 +159,7 @@ class AgentRunner:
         usage = gemini.start_usage_tracking()
         started = time.perf_counter()
         try:
-            state = await self._graph(mode).ainvoke(payload, config)
+            state = await self._invoke(payload, config, mode)
         except BaseException:
             self.delete_thread(thread_id)
             raise

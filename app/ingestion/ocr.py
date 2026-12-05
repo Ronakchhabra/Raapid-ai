@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from app.config import Settings
 from app.ingestion.elements import Element, ElementType, OcrPage
 from app.ingestion.vision import Vision, cached_map
-from app.prompts import load_prompt
+from app.skills import load_skill
 
 
 class OcrResult(BaseModel):
@@ -22,7 +22,7 @@ class OcrResult(BaseModel):
 def ocr_pages(
     pages: list[OcrPage], doc_id: str, doc_name: str, file_type: str, vision: Vision, settings: Settings
 ) -> tuple[list[Element], list[str]]:
-    prompt = load_prompt("ocr")
+    prompt = load_skill("transcribe-page").instructions
     results = cached_map(
         "ocr", [(page.png, prompt) for page in pages], settings.gemini_ocr_model, OcrResult, vision, settings
     )

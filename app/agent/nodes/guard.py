@@ -11,8 +11,8 @@ from pydantic import BaseModel
 from app.agent.deps import AgentDeps
 from app.agent.state import AgentState
 from app.llm.gemini import GeminiUnavailableError, MissingApiKeyError
-from app.prompts import load_prompt
 from app.schemas.answer import Confidence, PhiInfo
+from app.skills import load_skill
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +71,10 @@ def make_contextualize(deps: AgentDeps):
         context = format_history(state.get("summary", ""), state.get("history", []))
         if not context:
             return {"standalone_query": message}
-        prompt = [SystemMessage(load_prompt("contextualize")), HumanMessage(f"{context}\n\nLatest message: {message}")]
+        prompt = [
+            SystemMessage(load_skill("contextualize-question").instructions),
+            HumanMessage(f"{context}\n\nLatest message: {message}"),
+        ]
         try:
             parsed, _, _ = await deps.structured(StandaloneQuery, prompt, light=True)
         except (GeminiUnavailableError, MissingApiKeyError):

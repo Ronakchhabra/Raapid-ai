@@ -17,6 +17,7 @@ from app.config import REPO_ROOT, Settings, get_settings
 from app.llm.gemini import GeminiUnavailableError, MissingApiKeyError
 from app.logging import new_trace_id, setup_logging, trace_id_var
 from app.services import Services, build_services
+from app.tools.server import build_server
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +49,13 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             threading.Thread(target=_prepare, args=(app.state.services, ingest), daemon=True).start()
         sweeper = asyncio.create_task(app.state.services.sessions.run_sweeper())
         try:
-            yield
+            if settings.mcp_http:
+                mcp = build_server(app.state.services.runner.deps)
+                app.router.routes.extend(mcp.streamable_http_app().routes)
+                async with mcp.session_manager.run():
+                    yield
+            else:
+                yield
         finally:
             sweeper.cancel()
             app.state.store.close()

@@ -91,7 +91,7 @@ def judge(settings, rows: list[dict], names: list[str]) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-items", type=int)
-    parser.add_argument("--prompt-version", choices=["v1", "v2"])
+    parser.add_argument("--prompt-version", choices=["v1", "v2", "v3"])
     parser.add_argument("--metrics", nargs="+", default=list(METRICS), choices=list(METRICS))
     args = parser.parse_args()
 

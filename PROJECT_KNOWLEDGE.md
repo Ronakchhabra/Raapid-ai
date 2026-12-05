@@ -151,7 +151,7 @@ reranker did not help; section 12 and the evaluation report say what to test bef
 | `phi_guard` | Presidio on the question; applies the policy; may `interrupt` | end if cancelled, else `contextualize` |
 | `contextualize` | Rewrites a follow-up as a standalone question (light model) | `agent` |
 | `agent` | Gemini with tools bound; first step forced to `search_documents`; a required tool is forced if skipped | `tools` or `grade` |
-| `tools` | LangGraph `ToolNode` | `collect` |
+| `tools` | LangGraph `ToolNode` running the tools discovered over MCP | `collect` |
 | `collect` | Labels chunks C1, C2...; records every tool call; wraps results as data | `agent` (under 6 steps) or `grade` |
 | `grade` | Any evidence? | `generate`, or `rewrite`, or `refuse` |
 | `rewrite` | One reworded search | `agent` |
@@ -162,27 +162,55 @@ reranker did not help; section 12 and the evaluation report say what to test bef
 | `refuse` | Fixed refusal with `missing_information`; no generation | end |
 | `general` | Only with `GENERAL_FALLBACK=true`, after a refusal: unverified general knowledge in `general_answer` | end |
 
-**Tools** (real functions bound to the model):
+**Tools, served over MCP** (Model Context Protocol, official `mcp` SDK):
 
-| Tool | Behaviour |
-|---|---|
-| `search_documents(query, modality?, doc_name?)` | Hybrid retrieval; own 60 s timeout |
-| `icd10_lookup(query)` | Code, prefix or fuzzy term over a 40-code mock table |
-| `risk_score_calculator(codes)` | Combines mock coefficients; one per risk group |
-| `check_coverage_criteria(policy_id, facts)` | met / not_met / insufficient_information for the mock CGM policy |
+| MCP tool | Behaviour | Called by |
+|---|---|---|
+| `search_documents(query, modality?, doc_name?)` | Hybrid retrieval; own 60 s timeout | model; first step forced |
+| `icd10_lookup(query)` | Code, prefix or fuzzy term over a 40-code mock table | model; forced if required |
+| `risk_score_calculator(codes)` | Combines mock coefficients; one per risk group | model; forced if required |
+| `check_coverage_criteria(policy_id, facts)` | met / not_met / insufficient_information for the mock CGM policy | model; forced if required |
+| `general_knowledge(query)` | Unverified background; registered only with `GENERAL_FALLBACK=true` | server only, after a refusal |
 
-A fifth entry, `general_knowledge`, appears in `tool_calls` only when `GENERAL_FALLBACK=true` and the turn was
-refused. The server runs it, not the model, so it cannot replace searching; its text is unverified (section 9).
+**How it works.**
+- [app/tools/server.py](app/tools/server.py) is a `FastMCP` server that owns every tool: schema, timeout, errors and
+  the call record.
+- [app/tools/client.py](app/tools/client.py) opens one MCP session per turn, discovers the tools with
+  `langchain-mcp-adapters` and hands them to LangGraph. No tool is wrapped or re-declared on the agent side.
+- Which tools the model may choose is the `allowed-tools` line of
+  [gather-evidence/SKILL.md](app/skills/gather-evidence/SKILL.md).
+- **Where it runs:** inside the API process, connected over MCP's in-memory transport, because the embedded vector
+  store allows only one process. The tool data is local and mock.
+- **External clients:** `MCP_HTTP=true` also serves it at `http://127.0.0.1:8000/mcp` (streamable HTTP, admin code
+  when codes are set). It is off by default because such a client bypasses the agent and its PHI checkpoint.
 
-**Where the tools run.** They are LangChain `StructuredTool` functions in the API process, registered in
-[app/tools/__init__.py](app/tools/__init__.py), reading mock JSON tables in `app/tools/data/`. They are not MCP
-servers or remote services. The model chooses them and fills in typed arguments; moving one behind MCP or HTTP
-would change its body, not the graph.
+What stays in agent code, deliberately, is policy: the forced first search, the required tools, citation labelling
+and the verifier. A model or a tool server should not be able to switch those off.
 
 Every tool has a timeout and returns a structured error instead of raising. `MOCK_TOOL_TIMEOUT` and
 `MOCK_TOOL_FAILURE_RATE` demonstrate the failure paths.
 
-**Required tools.** Eligibility questions must use `check_coverage_criteria`, and questions asking to combine two or
+**Prompts are skills.** Each one is `app/skills/<name>/SKILL.md`: YAML frontmatter (name, description, version,
+technique, allowed tools) followed by the instructions, loaded by [app/skills/__init__.py](app/skills/__init__.py).
+
+| Skill | Used for | Techniques |
+|---|---|---|
+| `gather-evidence` | Choosing tool calls | Role, **ReAct** loop, **ReWOO-style** planning of independent calls, **few-shot** trajectories |
+| `answer-v3` (default) | The cited answer | Role, rules, **few-shot** (answered, partial, refused), **self-verification** |
+| `repair-answer` | Fixing a rejected draft | **Self-correction** from validator feedback (Reflexion style) |
+| `contextualize-question` | Follow-up questions | Role, few-shot |
+| `rewrite-search` | One retry when nothing is found | Role, few-shot |
+| `general-knowledge` | Optional fallback | Role with hard limits |
+| `judge-audit-readiness` | G-Eval metric | Role, fixed **chain-of-thought** evaluation steps |
+| `transcribe-page`, `describe-figure` | Ingestion | Rules and structured output |
+| `summarize-memory` | Session memory | Instruction with a length budget |
+| `answer-v1`, `answer-v2` | Comparison only | Zero-shot baseline; rules without examples |
+
+**Why not full ReWOO.** ReWOO plans every tool call before seeing any result. Here the coverage check needs patient
+facts that only a search returns, so the loop is ReAct, borrowing ReWOO's idea of issuing independent calls
+together. ReAct is carried by native function calling and thought summaries, not by parsed "Thought:" text.
+
+**Required tools.** Questions asking which ICD-10 codes apply must use `icd10_lookup`, eligibility questions must use `check_coverage_criteria`, and questions asking to combine two or
 more codes must use `risk_score_calculator`. A prompt rule alone failed in the first live run, so the server forces
 the call when the model is about to stop or on its last step.
 
@@ -225,7 +253,7 @@ placeholder; the structure, citations and refusal are what the server builds. Lo
   "missing_information": [], "refusal_reason": null,
   "needs_human_review": false, "review_reasons": [],
   "phi": {"detected": false, "entity_types": [], "action": "none"},
-  "meta": {"prompt_version": "v2", "retrieval_mode": "hybrid_rerank", "repair_attempts": 0,
+  "meta": {"prompt_version": "v3", "retrieval_mode": "hybrid_rerank", "repair_attempts": 0,
            "latency_ms": {"total": 62.7}, "tokens_in": 0, "tokens_out": 0, "est_cost_usd": null}
 }
 ```
@@ -397,7 +425,7 @@ Checked against the RAAPID take-home assignment PDF. **Built** = implemented and
 | Ingest 5-10 mock documents | 7 files in `sample_docs/`, [pipeline.py](app/ingestion/pipeline.py) | Built |
 | Retrieve only relevant chunks | [retriever.py](app/retrieval/retriever.py) | Built |
 | Answer strictly from context, inline citations | [answer.py](app/agent/nodes/answer.py), [validate.py](app/agent/validate.py) | Built (limit in section 14) |
-| At least one real tool call in the loop | [app/tools/](app/tools/), [gather.py](app/agent/nodes/gather.py) | Built (4 tools) |
+| At least one real tool call in the loop | [MCP server](app/tools/server.py), [gather.py](app/agent/nodes/gather.py) | Built (4 model tools over MCP, 1 server-only fallback) |
 | Schema-enforced, validated JSON | [answer.py](app/schemas/answer.py) | Built |
 | Demonstrably restricted to the corpus | Forced search, verifier, refusal without generation | Built; E14 passed live |
 | Chunking with reasoning; documents over context limits | Section 5, [chunking.py](app/ingestion/chunking.py) | Built |
@@ -533,10 +561,10 @@ after the document searches.
 | `app/indexing/` | Embedders and the Qdrant store |
 | `app/retrieval/` | RRF, reranker, hybrid retriever |
 | `app/agent/` (`graph`, `state`, `deps`, `validate`, `confidence`, `nodes/`) | The graph, verifier, scoring, nodes (`general` is the optional fallback) |
-| `app/tools/` | Tool wrapper, four tools, mock data |
+| `app/tools/` | MCP server (`server.py`), MCP client (`client.py`), one file per tool, shared timeout and records (`base.py`), mock data |
 | `app/guardrails/phi.py` | PHI detection and redaction |
 | `app/memory/session_store.py` | Sessions, window, summary, expiry |
-| `app/prompts/` | Versioned prompts, including the G-Eval judge |
+| `app/skills/` | Every prompt as a versioned `SKILL.md`, including the G-Eval judge |
 | `evals/` | Golden set, shared checks, deterministic, RAGAS, G-Eval and ablation runners |
 | `tests/` | Offline tests with fakes; `test_live.py` for the real API |
 | `scripts/` | Samples, model check and warm-up, web setup, dev launcher, purge, demo, PDF export, packaging |

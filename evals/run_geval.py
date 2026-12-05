@@ -21,9 +21,9 @@ from pydantic import BaseModel, Field
 from app.agent.graph import TurnOutcome
 from app.config import Settings
 from app.llm import gemini
-from app.prompts import load_prompt
+from app.skills import load_skill
 
-JUDGE_PROMPT = "v1_geval_judge"
+JUDGE_SKILL = "judge-audit-readiness"
 JUDGE_TEMPERATURE = 1.0  # samples must be able to differ for their mean to carry information
 THRESHOLD = 0.7
 UNSUPPORTED_CAP = 4  # enforced in code, so a lenient sample cannot pass an answer it flagged itself
@@ -75,7 +75,7 @@ def case_for(item: dict, outcome: TurnOutcome) -> str:
 
 def evaluate_case(case: str, judge: Judge, samples: int, threshold: float = THRESHOLD) -> dict:
     """Score one case. A failed sample is dropped; with no sample left the score is missing, never zero."""
-    messages = [("system", load_prompt(JUDGE_PROMPT)), ("human", case)]
+    messages = [("system", load_skill(JUDGE_SKILL).instructions), ("human", case)]
     verdicts, errors = [], []
     for _ in range(samples):
         try:
@@ -129,7 +129,7 @@ def report(results: list[dict], threshold: float) -> tuple[str, str]:
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-items", type=int)
-    parser.add_argument("--prompt-version", choices=["v1", "v2"])
+    parser.add_argument("--prompt-version", choices=["v1", "v2", "v3"])
     parser.add_argument("--samples", type=int, default=3)
     parser.add_argument("--threshold", type=float, default=THRESHOLD)
     args = parser.parse_args()
@@ -148,7 +148,7 @@ async def main() -> int:
     summary, markdown = report(results, args.threshold)
     data = {
         "judge_model": services.settings.ragas_judge_model,
-        "judge_prompt": JUDGE_PROMPT,
+        "judge_prompt": JUDGE_SKILL,
         "samples": args.samples,
         "threshold": args.threshold,
         "prompt_version": args.prompt_version or services.settings.prompt_version,

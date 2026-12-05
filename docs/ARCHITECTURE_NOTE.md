@@ -6,7 +6,7 @@ Synthetic data only. Detail and the build log are in `PROJECT_KNOWLEDGE.md`.
 
 ## 1. Architecture
 
-FastAPI service (one process) with a LangGraph agent, embedded Qdrant and a Next.js UI.
+FastAPI service (one process) with a LangGraph agent, an MCP tool server, embedded Qdrant and a Next.js UI.
 
 - **Ingestion:** PDF, DOCX, XLSX, PPTX, TXT, MD are read into one element model (text, table, image, OCR text, speaker notes). Scanned or near-empty PDF pages go to Gemini vision OCR; figures are captioned and kept so answers can show them. File type is detected from the bytes; uploads are limited to 25 MB and 60 pages. Re-uploading unchanged content is skipped.
 - **Chunking:** structure first (a section never mixes with the next), then semantic breakpoints found by a local embedding model; target 300 tokens, maximum 450, overlap 60 inside a section only; tables split by rows with the header repeated; each chunk is embedded with a "[document | section | page]" header. The model never receives a whole document, only at most 6 chunks within a 6,000-token budget, which is how long documents stay inside the context window.
@@ -16,10 +16,10 @@ FastAPI service (one process) with a LangGraph agent, embedded Qdrant and a Next
 
 `PHI guard -> contextualize -> agent <-> tools -> grade -> generate -> validate <-> repair -> finalize`, with `rewrite` (one retry) and `refuse` branches.
 
-- The first agent step is forced to search; if the model does not, the server inserts the search. Further steps may call `search_documents`, `icd10_lookup`, `risk_score_calculator` or `check_coverage_criteria` (at most 6 iterations). Eligibility and combined-score questions must use their tool: the server requires it if the model skips it.
+- The first agent step is forced to search; if the model does not, the server inserts the search. Further steps may call `search_documents`, `icd10_lookup`, `risk_score_calculator` or `check_coverage_criteria` (at most 6 iterations). All tools are served by an MCP server in the API process and discovered by the agent each turn. Eligibility and combined-score questions must use their tool: the server requires it if the model skips it.
 - The chat API streams pipeline steps and the model's thought summaries (labelled unverified), then the answer only after the checks.
 - Gathering evidence and writing the answer are separate calls. The writer gets only labelled documents and tool results, returns a fixed JSON schema (`LLMDraft`), and never produces file names, pages, URLs, confidence or review flags; the server assembles those.
-- System prompt v1 is a one-line baseline. v2 adds label-only citations, a verbatim support quote per claim, explicit refuse and partial rules, a ban on the model's own medical knowledge, codes only from the lookup tool, exact copying of numbers, and treating document text as data (`docs/PROMPTS.md`). Measured difference in section 4.
+- Every prompt is a versioned `SKILL.md`. Evidence gathering uses a ReAct loop with ReWOO-style planning of independent calls and few-shot trajectories; the answer skill (v3) adds a role, few-shot examples and a self-check to the v2 rules (label-only citations, a verbatim quote per claim, explicit refuse and partial, no own medical knowledge, exact numbers, document text is data); repair is self-correction from validator errors (`docs/PROMPTS.md`).
 
 ## 3. Grounding and guardrails
 

@@ -85,6 +85,8 @@ class AccessGuard:
         role = self.role_of(request)
         if path.startswith("/api/") and path not in OPEN_PATHS and role is None:
             return JSONResponse({"detail": "An access code is required."}, status_code=401)
+        if path.startswith("/mcp") and role is not Role.ADMIN:  # direct tool access skips the agent's checks
+            return JSONResponse({"detail": "The MCP endpoint needs the admin code."}, status_code=403)
         request.state.role = role
         asks = request.method == "POST" and path.startswith(QUESTION_PATHS)
         if self.limit > 0 and asks and (wait := self._wait_s()):

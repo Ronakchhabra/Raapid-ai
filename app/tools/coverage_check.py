@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from functools import lru_cache
+from typing import Annotated
 
-from langchain_core.tools import BaseTool
+from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.tools.base import ToolError, ToolResult, make_tool
+from app.tools.base import ToolError, ToolReply, ToolResult, run_tool
 from app.tools.icd10_lookup import DATA_DIR
 
 
@@ -68,22 +70,17 @@ def evaluate(policy_id: str, facts: CoverageFacts) -> dict:
     }
 
 
-class CoverageArgs(BaseModel):
-    policy_id: str = Field(description="Policy identifier, e.g. MP-CGM-014")
-    facts: CoverageFacts
+def register(server: FastMCP, settings: Settings) -> None:
+    @server.tool(description="Check patient facts against a coverage policy's criteria.")
+    async def check_coverage_criteria(
+        policy_id: Annotated[str, Field(description="Policy identifier, e.g. MP-CGM-014")],
+        facts: CoverageFacts,
+    ) -> ToolReply:
+        def body() -> ToolResult:
+            if settings.mock_tool_timeout:
+                time.sleep(settings.tool_timeout_s + 0.5)  # demonstrates the timeout path
+            result = evaluate(policy_id, facts)
+            return result, f"{result['policy_id']}: {result['overall']}", []
 
-
-def check_coverage_criteria_tool(settings: Settings) -> BaseTool:
-    def body(policy_id: str, facts: CoverageFacts) -> ToolResult:
-        if settings.mock_tool_timeout:
-            time.sleep(settings.tool_timeout_s + 0.5)  # demonstrates the timeout path
-        result = evaluate(policy_id, facts)
-        return result, f"{result['policy_id']}: {result['overall']}", []
-
-    return make_tool(
-        "check_coverage_criteria",
-        "Check patient facts against a coverage policy's criteria.",
-        CoverageArgs,
-        body,
-        settings,
-    )
+        args = {"policy_id": policy_id, "facts": facts}
+        return await run_tool("check_coverage_criteria", args, lambda: asyncio.to_thread(body), settings.tool_timeout_s)

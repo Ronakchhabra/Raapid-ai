@@ -12,23 +12,10 @@ from openpyxl import load_workbook
 from app.config import Settings
 from app.ingestion.elements import Element, ElementType, ImageAsset, LoadedDocument
 from app.ingestion.loaders.common import markdown_table
+from app.tables.reader import blocks
 
 _DRAWING_TEXT = "{http://schemas.openxmlformats.org/drawingml/2006/main}t"
 _CHART_REF = "{http://schemas.openxmlformats.org/drawingml/2006/chart}f"
-
-
-def _blocks(rows: list[tuple]) -> list[list[list[object]]]:
-    """Split a sheet into blocks separated by empty rows."""
-    blocks: list[list[list[object]]] = [[]]
-    for row in rows:
-        values = list(row)
-        while values and values[-1] is None:
-            values.pop()
-        if values:
-            blocks[-1].append(values)
-        elif blocks[-1]:
-            blocks.append([])
-    return [b for b in blocks if b]
 
 
 def _chart_descriptions(data: bytes) -> list[tuple[str, str]]:
@@ -54,7 +41,7 @@ def load(data: bytes, doc_id: str, doc_name: str, file_type: str, settings: Sett
 
     for sheet in workbook.worksheets:
         columns = ""
-        for block in _blocks(list(sheet.iter_rows(values_only=True))):
+        for block in blocks(list(sheet.iter_rows(values_only=True))):
             if len(block) == 1:  # a lone line such as a note or footer, not a table
                 add(ElementType.TEXT, " ".join(str(v) for v in block[0] if v is not None), sheet.title)
                 continue
