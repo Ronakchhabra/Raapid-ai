@@ -79,7 +79,7 @@ export function MessageCard({ answer, activity, onCite }: Props) {
           </Badge>
         )}
         {[...new Set(answer.tool_calls.map((t) => t.tool))].map((tool) => (
-          <Badge key={tool} variant="outline">
+          <Badge key={tool} variant="outline" className={tool === "general_knowledge" ? "border-amber-500 text-amber-700 dark:text-amber-300" : undefined}>
             <Wrench />
             {tool}
           </Badge>

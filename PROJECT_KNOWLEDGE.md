@@ -171,6 +171,14 @@ reranker did not help; section 12 and the evaluation report say what to test bef
 | `risk_score_calculator(codes)` | Combines mock coefficients; one per risk group |
 | `check_coverage_criteria(policy_id, facts)` | met / not_met / insufficient_information for the mock CGM policy |
 
+A fifth entry, `general_knowledge`, appears in `tool_calls` only when `GENERAL_FALLBACK=true` and the turn was
+refused. The server runs it, not the model, so it cannot replace searching; its text is unverified (section 9).
+
+**Where the tools run.** They are LangChain `StructuredTool` functions in the API process, registered in
+[app/tools/__init__.py](app/tools/__init__.py), reading mock JSON tables in `app/tools/data/`. They are not MCP
+servers or remote services. The model chooses them and fills in typed arguments; moving one behind MCP or HTTP
+would change its body, not the graph.
+
 Every tool has a timeout and returns a structured error instead of raising. `MOCK_TOOL_TIMEOUT` and
 `MOCK_TOOL_FAILURE_RATE` demonstrate the failure paths.
 
