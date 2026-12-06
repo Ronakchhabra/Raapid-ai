@@ -238,4 +238,7 @@ local.mk
 dist/
 # local copies of data and settings backups (may hold secrets)
 /local/
-
+# written documents, kept on this machine and sent separately
+/RAAPID_AI.md
+/RAAPID_AI_TASK2.md
+/docs/
