@@ -13,10 +13,9 @@ Task 2 answers are in [RAAPID_AI_TASK2.md](RAAPID_AI_TASK2.md).
 
 1 Problem · 2 Quick start · 3 Architecture · 4 Ingestion · 5 Chunking · 6 Retrieval · 7 Agent · 8 Output schema ·
 9 Guardrails and PHI · 10 Session memory · 11 Errors · 12 Evaluation · 13 Cost and scale · 14 Limitations ·
-15 Productionising · 16 Assignment coverage · 17 Tech choices · 18 Glossary · 19 Talking points · 20 Build log ·
-21 File reference · 22 Differences from the specification ·
-**23 Implementation reference, end to end** (ingestion, chunking, metadata, vector database, filtering, models,
-prompts, display, storage, latency, sessions, settings)
+15 Productionising · 16 Assignment coverage · 17 Tech choices · 18 Glossary · 19 Build log · 20 File reference ·
+21 Implementation decisions · **22 Implementation reference, end to end** (ingestion, chunking, metadata,
+vector database, filtering, models, prompts, display, storage, latency, sessions, settings)
 
 ## 1. What this is and the problem it solves
 
@@ -169,7 +168,7 @@ chart") would need a map-reduce pass, which is not built.
 - **Rerank:** `BAAI/bge-reranker-base` cross-encoder on the top 10 (20 until measured: 5.5 s a search against 2.4 s at 8, same hit@6); its logits pass through a sigmoid to 0-1.
 - **Threshold and budget:** drop scores below `RERANK_MIN_SCORE=0.05`; keep at most 6 within 6,000 tokens.
 - **Metadata filtering:** by file name and content type; a named file keeps its 3 best passages even below the
-  threshold (section 23.5).
+  threshold (section 22.5).
 - **Modes** `dense`, `sparse`, `hybrid`, `hybrid_rerank` can be chosen per request, which powers the ablation.
 
 **Ablation (live).** MRR: dense 0.955, sparse 0.886, hybrid 1.000, hybrid + rerank 0.864. On this small corpus the
@@ -649,7 +648,7 @@ Checked against the RAAPID take-home assignment PDF. **Built** = implemented and
 | Prompt versions and reasoning logic | [docs/PROMPTS.md](docs/PROMPTS.md), section 7 | Done |
 | Live end-to-end run including refusal | [demo_run.py](scripts/demo_run.py) | Done: [docs/DEMO_TRANSCRIPT.md](docs/DEMO_TRANSCRIPT.md) |
 | Token cost, latency, scale note | Section 13, architecture note | Written, with live figures |
-| 5-10 minute video or live demo | [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) | **Pending (to be recorded)** |
+| 5-10 minute video or live demo | Provided separately | **Pending (to be recorded)** |
 | Code repository | this repository, `make package` | Done |
 | 1-2 page note | [docs/ARCHITECTURE_NOTE.md](docs/ARCHITECTURE_NOTE.md) and PDF | Done (2 pages) |
 
@@ -680,7 +679,7 @@ Code, architecture note, Task 2 answers and evaluation results: ready. Video lin
 | PHI | Presidio, local | Asking the LLM (sends PHI out); regex only |
 | Memory | In-process with TTL | Database or Redis (persistence not wanted here) |
 | Evaluation | Deterministic gate, RAGAS, own G-Eval | DeepEval library: not needed for one metric, and disk was tight |
-| UI | Next.js, Tailwind, shadcn/ui | Streamlit. The spec had rejected full shadcn/ui; it was adopted at the project owner's request |
+| UI | Next.js, Tailwind, shadcn/ui | Streamlit. shadcn/ui was adopted at the project owner's request |
 
 ## 18. Glossary
 
@@ -695,20 +694,8 @@ Code, architecture note, Task 2 answers and evaluation results: ready. Video lin
 - **G-Eval:** an LLM judge that follows written evaluation steps before scoring.
 - **BAA:** Business Associate Agreement, required before a vendor processes PHI.
 
-## 19. Interview talking points
 
-1. The model proposes; code decides: citations, quotes and code provenance are checked before anything is shown.
-2. The first step always searches, so the model cannot skip retrieval.
-3. The model never writes metadata; the server assembles citations, confidence and review flags.
-4. Refusal is a first-class result with a list of what is missing.
-5. Hybrid search because clinical text mixes meaning with exact tokens such as codes and MRNs.
-6. Every suggested code needs a coder: suggestion, not coding.
-7. PHI review is local and happens before the model call; its two gaps are stated openly.
-8. Testing found real bugs: an unreadable citation marker slipped past the verifier, and the UI crashed on current browsers.
-9. The custom G-Eval metric targets exactly what the code verifier cannot see.
-10. Before real data: BAA endpoint, access control, audit trail, live evaluation gate, shadow pilot.
-
-## 20. Build log: what was done, in order, and why
+## 19. Build log: what was done, in order, and why
 
 | Phase | What was done | Why |
 |---|---|---|
@@ -767,11 +754,11 @@ old `app/prompts/` folder and the never-run Cloud Run deployment files.
 replaced `PROJECT_KNOWLEDGE.md` and `docs/TASK2_ANSWERS.md`; the progress checklist and two superseded evaluation
 reports were removed.
 
-**Latest:** searches restricted to one file no longer come back empty (section 23.5); `make purge` now also removes uploads, SQL
+**Latest:** searches restricted to one file no longer come back empty (section 22.5); `make purge` now also removes uploads, SQL
 tables and a server collection; `make share` saves the latest
-link and codes to `local/live_link.txt`; section 23 added.
+link and codes to `local/live_link.txt`; section 22 added.
 
-## 21. File reference
+## 20. File reference
 
 | Path | Contents |
 |---|---|
@@ -794,16 +781,15 @@ link and codes to `local/live_link.txt`; section 23 added.
 | `tests/` | Offline tests with fakes; `test_live.py` for the real API |
 | `scripts/` | Samples, model check and warm-up, web setup, dev launcher, purge, demo, PDF export, packaging |
 | `web/app`, `web/components`, `web/lib` | Page and theme; message card, dialogs, document panel; API client and session; `Activity.tsx` shows the live steps and reasoning, `useReveal.ts` types out the verified answer. `components/ui` is generated by shadcn |
-| `docs/` | Architecture note, Task 2, prompts, evaluation report, demo transcript, video script, PDFs |
+| `docs/` | Architecture note, Task 2, prompts, evaluation report, demo transcript, PDFs |
 | `sample_docs/` | 7 synthetic documents: CHF/COPD discharge (with scanned page), handwritten note, coding guideline, diabetes/CKD note, CGM policy, lab workbook, training deck |
-| `project.md`, `CLAUDE.md`, `README.md` | Specification, working rules, entry point |
+| `README.md` | Entry point |
 | `RAAPID_AI.md`, `RAAPID_AI_TASK2.md` | This file; the Task 2 answers |
 
-## 22. Differences from the specification
+## 21. Implementation decisions
 
-| Difference | Reason |
+| Decision | Reason |
 |---|---|
-| Spec file is `project.md` | Its name in this repository |
 | Extra settings `MODEL_CACHE_DIR`, `SEARCH_TIMEOUT_S` | Large model files; slow CPU reranking |
 | `opentelemetry-api<1.46` | Incompatibility with the FastAPI version used |
 | Health may report `unreachable`; extra `/api/session/{id}/end` | Clearer diagnosis; `sendBeacon` only sends POST |
@@ -813,14 +799,11 @@ link and codes to `local/live_link.txt`; section 23 added.
 | shadcn/ui, streaming view, roles, general-knowledge fallback, public sharing | Requested by the project owner |
 | Added `run_geval.py`, `test_validate.py`, `test_geval.py`, `test_package.py` | Requested metric; regressions covered |
 
-**Build machine note.** Windows 11 with a nearly full system drive: the virtualenv, caches, data and a portable
-Node 22 live on `D:`. A fresh clone needs none of this.
-
-## 23. Implementation reference, end to end
+## 22. Implementation reference, end to end
 
 Sections 4 to 11 give the design and its reasons. This section gives the mechanics, as implemented in the code.
 
-### 23.1 Ingestion, step by step
+### 22.1 Ingestion, step by step
 
 | Step | What happens | Code |
 |---|---|---|
@@ -831,7 +814,7 @@ Sections 4 to 11 give the design and its reasons. This section gives the mechani
 | 5. `extracting` | The format's loader produces typed elements: heading, text, table, plus images and pages needing OCR | one loader per format |
 | 6. `ocr` | Pages rendered at 200 DPI and transcribed by Gemini vision (skill `transcribe-page`): markdown, illegible-word count, handwriting flag, confidence | [ocr.py](app/ingestion/ocr.py) |
 | 7. `captioning` | Images converted to PNG, small ones dropped, duplicates removed by hash, saved, then described (skill `describe-figure`) as summary, figure type, visible text, key values | [images.py](app/ingestion/images.py) |
-| 8. `chunking` | Elements ordered by page and chunked (23.2) | [chunking.py](app/ingestion/chunking.py) |
+| 8. `chunking` | Elements ordered by page and chunked (22.2) | [chunking.py](app/ingestion/chunking.py) |
 | 9. `embedding` | Dense and sparse vectors; PHI entity types detected per chunk; old points of the document deleted, new ones written | [embeddings.py](app/indexing/embeddings.py) |
 | 10. Spreadsheets | XLSX and CSV also loaded into SQLite for text-to-SQL | [tables](app/tables/) |
 | 11. Done | `ready`, `ready_with_warnings` or `failed`, with counts, warnings and the time per stage | `DocumentRecord` |
@@ -847,7 +830,7 @@ with the header repeated. Images are captioned, and native charts are described 
 **Resilience.** OCR and caption calls run up to 4 at a time and are cached on disk by image hash. One failed page or
 image becomes a warning. A job interrupted by a restart is marked failed with advice to upload again.
 
-### 23.2 Chunking algorithm
+### 22.2 Chunking algorithm
 
 1. **Group by structure.** Adjacent text with the same type, page, sheet and section path forms one group. Tables and
    images are never merged. Headings are not chunks; they live on in the section path.
@@ -864,7 +847,7 @@ image becomes a warning. A job interrupted by a restart is marked failed with ad
 This is a hybrid of structure-aware, semantic and size-bounded chunking with contextual headers. It was not compared
 against plain fixed-size chunking.
 
-### 23.3 Metadata stored with every chunk
+### 22.3 Metadata stored with every chunk
 
 | Field | Meaning | Used for |
 |---|---|---|
@@ -880,7 +863,7 @@ against plain fixed-size chunking.
 | `phi_entities` | Entity **types** only, never values | Recorded; no filter or masking uses it yet |
 | `ingested_at` | UTC time | Record keeping |
 
-### 23.4 Vector database and index
+### 22.4 Vector database and index
 
 - **Qdrant**, one collection (`clinical_docs`) with two named vectors per point: `dense` (768 dimensions, cosine) and
   `sparse` (BM25 term weights, with Qdrant's IDF modifier).
@@ -891,7 +874,7 @@ against plain fixed-size chunking.
 - A change of embedding dimension is detected at start-up and asks for a purge and re-ingest.
 - The document list is separate, in `registry.json`; spreadsheets are also in `tables.db`.
 
-### 23.5 Retrieval pipeline and metadata filtering
+### 22.5 Retrieval pipeline and metadata filtering
 
 `query -> dense top 30 + BM25 top 30 -> RRF (k=60) -> top 10 reranked -> drop below 0.05 -> at most 6 chunks, 6,000 tokens`
 
@@ -910,7 +893,7 @@ so they lower confidence, and the answer prompt and verifier still decide whethe
 and no filter control in the UI or REST API. It is a relevance aid, **not** access control: per-user or per-tenant
 filtering would have to be set by the server (section 15.4).
 
-### 23.6 Models
+### 22.6 Models
 
 | Task | Model | Where it runs |
 |---|---|---|
@@ -925,7 +908,7 @@ filtering would have to be set by the server (section 15.4).
 
 Temperature is set to 0; `gemini-3.8-flash` reports that it uses fixed sampling and ignores the setting.
 
-### 23.7 How a model request is assembled
+### 22.7 How a model request is assembled
 
 - **Evidence gathering:** system message is the `gather-evidence` skill; the user message is the standalone question.
   Tools are bound through native function calling. Tool results go back wrapped in `<tool_data>`.
@@ -937,7 +920,7 @@ Temperature is set to 0; `gemini-3.8-flash` reports that it uses fixed sampling 
 
 The full skill and technique table is in section 7.
 
-### 23.8 How data is shown
+### 22.8 How data is shown
 
 | Part of the screen | Content |
 |---|---|
@@ -951,7 +934,7 @@ The full skill and technique table is in section 7.
 
 Links and images inside model text are not rendered. The verified answer is revealed progressively in about 2 seconds.
 
-### 23.9 Where data lives
+### 22.9 Where data lives
 
 | Data | Location | Removed by |
 |---|---|---|
@@ -968,7 +951,7 @@ Links and images inside model text are not rendered. The verified answer is reve
 Deleting a document does not remove its cached OCR and caption text; `make purge` does. There is no backup,
 versioning or encryption at rest.
 
-### 23.10 Latency management
+### 22.10 Latency management
 
 **In place**
 
@@ -988,7 +971,7 @@ Every response reports its own per-step times in `meta.latency_ms`.
 **Not done:** no answer or query-embedding cache; dense and sparse searches run one after the other; one CPU reranker
 inference at a time, so concurrent users queue; no load test; no latency target or alerting.
 
-### 23.11 Session management
+### 22.11 Session management
 
 1. The browser calls `POST /api/session` on the first question and keeps the random ID in `sessionStorage`.
 2. Each turn sends the ID. The server passes the last 6 turns and the rolling summary into the graph.
@@ -1003,7 +986,7 @@ inference at a time, so concurrent users queue; no load test; no latency target 
 
 Sessions are not tied to a person or a role code, live in one process and are lost on restart.
 
-### 23.12 Access, limits and logs
+### 22.12 Access, limits and logs
 
 - Roles: viewer (ask), editor (also upload), admin (also delete), from three codes, compared in constant time.
   Health is the only open API path; `/mcp` needs the admin code.
@@ -1011,7 +994,7 @@ Sessions are not tied to a person or a role code, live in one process and are lo
 - Logs are JSON with a trace ID returned in `x-trace-id`. Fields that could carry content, and exception messages,
   are dropped unless `LOG_CONTENT=true`.
 
-### 23.13 Main settings
+### 22.13 Main settings
 
 All are in [config.py](app/config.py) and [.env.example](.env.example).
 
