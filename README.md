@@ -11,6 +11,19 @@ information leaves the machine.
 
 **Stack:** FastAPI, LangGraph, Gemini, Qdrant, MCP tools, Next.js with shadcn/ui, RAGAS and a custom G-Eval metric.
 
+## Live demo
+
+| | |
+|---|---|
+| **Link** | https://albany-wizard-jennifer-motorcycle.trycloudflare.com |
+| **Access code** | `2Dwu4Yq638wITvp2` (viewer: ask questions and read the cited sources) |
+
+Open the link, enter the code, and try one of the example questions on the first screen. The demo runs on the
+author's own computer through a temporary tunnel, so it works only while that computer is switched on and the link
+is running. The address changes each time it is restarted; if it does not open, ask for the current one. It holds
+the seven synthetic sample documents plus one assignment PDF, and each question costs a little model quota, so it
+allows 60 questions an hour. Uploading and deleting need a higher role and are not available with this code.
+
 ## Contents
 
 1. [What it does](#what-it-does)
