@@ -235,11 +235,7 @@ scripts/assets/
 # machine-specific Makefile overrides
 local.mk
 *.tsbuildinfo
-web/AGENTS.md
 dist/
 # local copies of data and settings backups (may hold secrets)
 /local/
-# build planning and assistant notes, kept on this machine only
-/project.md
-/CLAUDE.md
-/docs/VIDEO_SCRIPT.md
+
