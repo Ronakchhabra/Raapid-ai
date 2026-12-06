@@ -15,8 +15,11 @@ information leaves the machine.
 
 | | |
 |---|---|
-| **Link** | https://albany-wizard-jennifer-motorcycle.trycloudflare.com |
-| **Access code** | `2Dwu4Yq638wITvp2` (viewer: ask questions and read the cited sources) |
+| **Link** | hhttps://opinion-livestock-employment-scripts.trycloudflare.com |
+| **Access code** | 
+- Viewer: 2Dwu4Yq638wITvp2 
+- Editor: hR9NsJhhDUoZ1iod
+- Admin: 5sCR3Fx0-woxo4nP |
 
 Open the link, enter the code, and try one of the example questions on the first screen. The demo runs on the
 author's own computer through a temporary tunnel, so it works only while that computer is switched on and the link
@@ -294,7 +297,9 @@ Tests that call Gemini are marked `live` (`make test-live`).
 
 **Evaluations** use a synthetic golden set of 14 questions ([evals/golden_set.json](evals/golden_set.json)) covering
 tables, figures, handwriting, multi-document and multi-hop questions, tools, a PHI pause, a follow-up, two refusals
-and a prompt-injection attempt. Results are written to [evals/results/](evals/results/).
+and a prompt-injection attempt. Results are written to [evals/results/](evals/results/). The full write-up, with
+metric definitions, results and limits, is in [evals/EVALUATION_REPORT.md](evals/EVALUATION_REPORT.md); the index of
+all supporting material is [APPENDIX.md](APPENDIX.md).
 
 | Command | Measures |
 |---|---|
