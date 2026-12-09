@@ -31,6 +31,12 @@ def test_names_next_to_clinical_cues_are_detected(detector, text):
     assert "PERSON" in detector.entity_types(text)
 
 
+@pytest.mark.parametrize("text", ["MY NAME IS RONAK", "my name is ronak", "My name is Ronak Chhabra"])
+def test_stated_names_are_detected_in_any_case(detector, text):
+    redacted = detector.redact(text)
+    assert "ronak" not in redacted.lower() and "chhabra" not in redacted.lower()
+
+
 @pytest.mark.parametrize(
     "text",
     [

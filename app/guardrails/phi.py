@@ -68,6 +68,18 @@ class PhiDetector:
                         ],
                     )
                 )
+                # A stated name counts in any capitalisation. It outscores the NER model, so the whole name is redacted.
+                stated = r"[a-z][a-z'-]+(?:[ ]+(?!(?:and|but|can|what|please|i|the|a|so|of|in|from)\b)[a-z][a-z'-]+)?"
+                analyzer.registry.add_recognizer(
+                    PatternRecognizer(
+                        supported_entity="PERSON",
+                        name="StatedNameRecognizer",
+                        patterns=[
+                            Pattern("my-name-is", rf"(?i)(?<=\bmy name is ){stated}", 0.9),
+                            Pattern("patient-name-is", rf"(?i)(?<=\bpatient name is ){stated}", 0.9),
+                        ],
+                    )
+                )
                 self._engines = (analyzer, AnonymizerEngine())
         return self._engines
 
