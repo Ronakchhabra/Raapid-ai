@@ -20,7 +20,7 @@ Real Gemini API, 14 synthetic questions, final code. One run each, so small diff
 
 | Check | Result |
 |---|---|
-| Offline tests (no API key) | 191 pass |
+| Offline tests (no API key) | 194 pass |
 | Deterministic gate (status, citations, tools, codes) | core 10 of 10, all 14 of 14 |
 | Retrieval, hybrid + rerank | hit@6 0.909, MRR 0.864 |
 | RAGAS | context recall 0.955, precision 0.800, faithfulness 0.957, answer relevancy 0.861 |

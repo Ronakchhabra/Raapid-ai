@@ -65,7 +65,7 @@ Final code (answer prompt v3, MCP tools, text-to-SQL tool), compared with the ea
 
 | Measure | Final code | Earlier code |
 |---|---|---|
-| Offline tests | **191 passed** | 141 passed |
+| Offline tests | **194 passed** | 141 passed |
 | Live tests (call Gemini) | 6 of 6 | 6 of 6 |
 | Deterministic gate | **core 10/10, all 14/14** | core 10/10, all 14/14 |
 | Retrieval hit@6 / MRR (hybrid + rerank) | 0.909 / 0.864 | 0.909 / 0.864 |
@@ -81,7 +81,7 @@ Final code (answer prompt v3, MCP tools, text-to-SQL tool), compared with the ea
 Latest deterministic run, after the filtered-search fix on 2026-12-06 (Qdrant server with HNSW): core 10/10, all
 14/14, hit@6 0.909, MRR 0.864, median 20.6 s, 95th percentile 44.7 s
 ([report](results/deterministic_20261206_005807.md)). G-Eval and RAGAS were not re-run after that fix. The test count
-rose from 184 to 191 after the report was first written, because of tests added later.
+rose from 184 to 194 after the report was first written, because of tests added later.
 
 **Read this plainly: the newer version did not score better.** It passes the same deterministic checks, but RAGAS
 answer correctness, G-Eval, latency and cost are all worse in this single run. The two columns differ in more than the
@@ -202,7 +202,7 @@ Stop the API first: embedded Qdrant allows one process at a time. Set `GEMINI_AP
 | `make ragas` | The six RAGAS metrics and refusal accuracy | Scores only |
 | `make geval` | Audit-readiness score per item and the unsupported statements found | Exit 1 if any item is below 0.7 or unmeasured |
 | `make ablation` | dense, sparse, hybrid, hybrid + rerank: hit@6 and MRR | None |
-| `make test` | 191 offline tests, no API key needed | All pass |
+| `make test` | 194 offline tests, no API key needed | All pass |
 
 Without `make` (for example on Windows): `uv run python evals/run_deterministic.py`, and likewise `run_ragas.py`,
 `run_geval.py`, `run_ablation.py`. Use `--max-items N` to limit model quota. Reports are written to

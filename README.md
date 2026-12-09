@@ -292,7 +292,7 @@ Everything is configured in one file, `.env` (copy `.env.example`). Only `GEMINI
 
 ## Testing and evaluation
 
-**Offline tests** (`make test`, 191 tests) run without an API key, using fakes for the model, embeddings and reranker.
+**Offline tests** (`make test`, 194 tests) run without an API key, using fakes for the model, embeddings and reranker.
 Tests that call Gemini are marked `live` (`make test-live`).
 
 **Evaluations** use a synthetic golden set of 14 questions ([evals/golden_set.json](evals/golden_set.json)) covering
